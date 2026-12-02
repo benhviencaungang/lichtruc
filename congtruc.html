@@ -1007,9 +1007,9 @@
             const isKHTH_Account = currentUser.Role === 'Admin_KHTH';
             const isKeToan = currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN');
 
-            // THAY BẰNG ĐOẠN MỚI (bỏ chặn TAIVU và TAICHINHKETOAN):
+            // Cho phép hiển thị KHTH để lập và gửi phiếu theo đúng quy trình
             if (isKHTH_Account || isKeToan) {
-                dsKhoa = dsKhoa.filter(k => k.MaKhoa !== 'KHTH' && !k.MaKhoa.includes('TCHC') && !k.MaKhoa.includes('TOCHUCHANHCHANH'));
+                dsKhoa = dsKhoa.filter(k => !k.MaKhoa.includes('TCHC') && !k.MaKhoa.includes('TOCHUCHANHCHANH'));
             } else {
                 dsKhoa = dsKhoa.filter(k => currentUser.KhoaList.includes(k.MaKhoa));
             }
@@ -1194,7 +1194,9 @@
             const isStrictKHTH = currentUser.Role === 'Admin_KHTH';
             const isKHTH = isGlobalAdmin();
             const isTCKT = currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN');
-            const isOwner = currentUser.KhoaList.includes(maKhoa) || (isTCKT && (maKhoa === 'TAICHINHKETOAN' || maKhoa === 'TAIVU'));
+            const isOwner = isStrictKHTH
+                || currentUser.KhoaList.includes(maKhoa) 
+                || (isTCKT && (maKhoa === 'TAICHINHKETOAN' || maKhoa === 'TAIVU'));
 
            // ==========================================
             // QUẢN LÝ NÚT IN: CHỈ ĐƯỢC IN KHI TCKT "ĐÃ CHỐT"
@@ -1228,13 +1230,13 @@
                     btnSend.classList.replace('bg-orange-600', 'bg-blue-600');
                     btnSend.classList.replace('hover:bg-orange-700', 'hover:bg-blue-700');
                 }
-                if (isOwner && !isStrictKHTH) {
+                if (isOwner) {
                     btnSend.classList.remove('hidden');
-                    // Khoa được phép lưu dữ liệu
+                    // Khoa/Phòng sở hữu phiếu được phép lưu dữ liệu khi đang Nháp hoặc bị trả lại
                     btnSaveData.classList.remove('hidden');
                     btnSaveData.innerHTML = `<i data-lucide="save" class="w-3 h-3 inline mr-1"></i>Lưu Dữ Liệu`;
 
-                    // Khoa được phép Đồng bộ lại dữ liệu gốc nếu có sự thay đổi
+                    // Được phép Đồng bộ lại dữ liệu gốc nếu có sự thay đổi
                     btnResetData.classList.remove('hidden');
                 }
 
@@ -1712,13 +1714,14 @@
             const isStrictKHTH = currentUser.Role === 'Admin_KHTH';
             const isKHTH = isGlobalAdmin();
             const isTCKT = currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN');
-            const isOwner = currentUser.KhoaList.includes(maKhoa) || (isTCKT && (maKhoa === 'TAICHINHKETOAN' || maKhoa === 'TAIVU'));
-
+            const isOwner = isStrictKHTH
+                || currentUser.KhoaList.includes(maKhoa) 
+                || (isTCKT && (maKhoa === 'TAICHINHKETOAN' || maKhoa === 'TAIVU'));
             // Chỉ TCKT được hiển thị tiền. KHTH và Khoa phòng chỉ được hiển thị khi trạng thái là 'Đã chốt'
             const canViewMoney = isTCKT || status === 'Đã chốt';
 
             // XÁC ĐỊNH QUYỀN TRÊN GIAO DIỆN & IN ẤN THEO LOGIC MỚI
-            const isKhoaDrafting = isOwner && !isStrictKHTH && (status === 'Nháp' || status === 'KHTH trả lại');
+            const isKhoaDrafting = isOwner && (status === 'Nháp' || status === 'KHTH trả lại');
             const isTCKTChecking = isTCKT && (status === 'Chờ TCKT chốt' || status === 'Đã chốt');
 
             // NẾU ĐANG BẤM NÚT "IN", TẤT CẢ QUYỀN SỬA ĐỀU PHẢI TẮT LÀM FALSE ĐỂ GIAO DIỆN TRỞ VỀ CHUẨN IN
