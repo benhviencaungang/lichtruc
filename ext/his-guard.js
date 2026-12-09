@@ -8,13 +8,15 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.4.0',
+    VERSION: '3.5.0',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyAgCiAgICAicm9sZSI6ICJhbm9uIiwKICAgICJpc3MiOiAic3VwYWJhc2UtZGVtbyIsCiAgICAiaWF0IjogMTY0MTc2OTIwMCwKICAgICJleHAiOiAxNzk5NTM1NjAwCn0.dc_X5iR_VP_qT0zsiyj_I_OZ2T9FtRU2BBNWN8Bu4GE',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
     GIO_GIAO_CA: 7,              // Trước 7h sáng tính là ca trực ngày hôm trước
     DUNG_GIO_RA_KHOA: true,      // Lấy giờ theo ô "Ra khoa lúc" (trống thì lấy giờ hiện tại)
-    GIO_HET_HANH_CHINH: 18       // Từ 18h đến 7h sáng: CHỈ được chọn BS trực, chọn người khác bị chặn hẳn
+    GIO_HET_HANH_CHINH: 17,      // Từ 18h đến 7h sáng: CHỈ được chọn BS trực, chọn người khác bị chặn hẳn
+    CANH_BAO_RA_TRUC: true,      // Sau khi đăng nhập: người trực hôm qua (hôm nay ra trực) → hiện thông báo lớn
+    GIAY_CHO_DONG: 5             // Số giây phải đợi trước khi bấm được "Đã đọc và đóng"
   };
   if (window.__ltGuardLoaded) return;
   window.__ltGuardLoaded = true;
@@ -408,12 +410,116 @@
   }
 
   // =================================================================
+  // CẢNH BÁO RA TRỰC KHI ĐĂNG NHẬP
+  // Đọc người dùng ở thanh dưới HIS (#footer-content-fullname, #footer-content-deptname)
+  // Người trực hôm qua, hôm nay đã qua 7h → hôm nay RA TRỰC → hiện thông báo lớn.
+  // =================================================================
+  const LS = {
+    get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } },
+    del: k => { try { localStorage.removeItem(k); } catch (e) { } }
+  };
+  // Đang ở trang đăng nhập → đánh dấu "vừa đăng nhập" để trang sau kiểm tra ngay
+  if (/\/login\//i.test(location.pathname)) LS.set('lt-login-pending', String(Date.now()));
+
+  let raTrucDone = false;
+  async function checkRaTruc(doc) {
+    if (raTrucDone || !CFG.CANH_BAO_RA_TRUC) return;
+    const fullName = (doc.getElementById('footer-content-fullname')?.textContent || '').trim();
+    if (!fullName) return;                       // footer chưa điền tên → lần quét sau
+    raTrucDone = true;
+    const deptName = (doc.getElementById('footer-content-deptname')?.textContent || '').trim();
+    const userName = (doc.getElementById('footer-content-username')?.textContent || '').trim() || fullName;
+
+    const now = new Date();
+    if (now.getHours() < CFG.GIO_GIAO_CA) return;  // trước 7h: vẫn đang trong ca trực
+    const today = ymd(now), yest = addDays(today, -1);
+    const readKey = `lt-ratruc-${norm(userName)}-${today}`;
+    const pending = Number(LS.get('lt-login-pending') || 0);
+    const justLoggedIn = pending && Date.now() - pending < 30 * 60000;
+    if (!justLoggedIn && LS.get(readKey)) return;  // hôm nay đã đọc, không phải lần đăng nhập mới
+
+    try {
+      const [nv, khoa] = await Promise.all([getNV(), getKhoa()]);
+      let cands = nv.filter(n => norm(n.HoTen) === norm(fullName));
+      if (!cands.length) { console.log('[Lịch trực] Không tìm thấy', fullName, 'trong bảng NhanVien'); return; }
+      // Trùng tên → ưu tiên người thuộc đúng khoa đang đăng nhập
+      const k = khoa.find(x => norm(x.TenKhoa) === norm(deptName)) ||
+        khoa.find(x => deptName && (norm(x.TenKhoa).includes(norm(deptName)) || norm(deptName).includes(norm(x.TenKhoa))));
+      if (k && cands.length > 1) {
+        const same = cands.filter(n => n.KhoaList.includes(String(k.MaKhoa).trim()));
+        if (same.length) cands = same;
+      }
+      const ids = cands.map(n => n.MaNV);
+      const inList = arr => encodeURIComponent('(' + arr.map(v => `"${String(v).replace(/"/g, '')}"`).join(',') + ')');
+      const rows = await restAll(`ChiTietLichTruc?select=*&MaNV=in.${inList(ids)}&NgayTruc=gte.${yest}&NgayTruc=lt.${addDays(today, 1)}&order=NgayTruc.asc`);
+      const shifts = rows.map(r => ({ ...r, NgayTruc: normalizeDate(r.NgayTruc) })).filter(isDutyShift);
+      const yShift = shifts.find(x => x.NgayTruc === yest);
+      const onToday = shifts.some(x => x.NgayTruc === today);
+      LS.del('lt-login-pending');
+      if (!yShift || onToday) return;              // không ra trực hôm nay
+      const isBS = /^(bs|bác sĩ|bac si)/i.test(String(yShift.ChucDanh || '').trim());
+      showRaTruc(doc, { name: fullName, dept: deptName, yest, today, who: isBS ? 'Bác sĩ' : 'Nhân viên', readKey });
+    } catch (e) {
+      console.warn('[Lịch trực] Không kiểm tra được ra trực:', e.message);
+    }
+  }
+
+  function showRaTruc(doc, p) {
+    // Hiện ở trang ngoài cùng (nếu cùng tên miền) cho to rõ
+    let target = doc;
+    try { if (doc.defaultView.top.document.body) target = doc.defaultView.top.document; } catch (e) { }
+    target.getElementById('lt-ratruc')?.remove();
+    const host = target.createElement('div');
+    host.id = 'lt-ratruc';
+    host.style.cssText = 'position:fixed;inset:0;z-index:2147483647;';
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = `
+      <style>
+        .ov{position:fixed;inset:0;background:rgba(15,23,42,.75);display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif}
+        .bx{background:#fff;border-radius:14px;width:680px;max-width:94vw;box-shadow:0 25px 70px rgba(0,0,0,.5);overflow:hidden;border:4px solid #dc2626}
+        .hd{background:#dc2626;color:#fff;padding:20px 24px;font-size:28px;font-weight:bold;text-align:center;letter-spacing:.5px}
+        .hd small{display:block;font-size:16px;font-weight:normal;margin-top:6px;opacity:.95}
+        .bd{padding:22px 28px;font-size:18px;line-height:1.6;color:#1e293b}
+        .who{font-size:22px;font-weight:bold;color:#0f172a}
+        .warn{margin-top:14px;padding:14px 16px;background:#fef2f2;border:2px solid #fca5a5;border-radius:10px;color:#991b1b;font-weight:bold}
+        .ft{padding:0 28px 24px;text-align:center}
+        button{border:0;border-radius:10px;padding:14px 34px;font-size:18px;font-weight:bold;cursor:pointer;background:#dc2626;color:#fff}
+        button:disabled{background:#94a3b8;cursor:not-allowed}
+      </style>
+      <div class="ov"><div class="bx">
+        <div class="hd">⚠ HÔM NAY ${p.who.toUpperCase()} RA TRỰC<small></small></div>
+        <div class="bd">
+          <div class="who"></div>
+          <div class="info"></div>
+          <div class="warn">Nếu sử dụng tài khoản này để ra Y LỆNH / CHỈ ĐỊNH trong ngày ra trực,
+            hồ sơ có thể bị cơ quan BHXH XUẤT TOÁN. Đề nghị cân nhắc trước khi sử dụng.</div>
+        </div>
+        <div class="ft"><button disabled></button></div>
+      </div></div>`;
+    root.querySelector('.hd small').textContent = 'Ngày ' + vn(p.today);
+    root.querySelector('.who').textContent = `${p.who} ${p.name}${p.dept ? ' – ' + p.dept : ''}`;
+    root.querySelector('.info').textContent =
+      `Đã trực ngày ${vn(p.yest)} (hết ca lúc ${CFG.GIO_GIAO_CA}h sáng ${vn(p.today)}). Hôm nay ${vn(p.today)} là ngày RA TRỰC.`;
+    const btn = root.querySelector('button');
+    let left = CFG.GIAY_CHO_DONG;
+    const tick = () => {
+      if (left > 0) { btn.textContent = `Đã đọc và đóng (${left})`; left--; setTimeout(tick, 1000); }
+      else { btn.disabled = false; btn.textContent = 'Đã đọc và đóng'; btn.focus(); }
+    };
+    tick();
+    btn.onclick = () => { LS.set(p.readKey, String(Date.now())); host.remove(); };
+    target.body.appendChild(host);
+  }
+
+  // =================================================================
   // Tìm form ở trang hiện tại và trong mọi khung iframe cùng tên miền
   // =================================================================
   function scan(doc, depth) {
     if (!doc || depth > 6) return;
     try {
       const root = doc.documentElement;
+      if (doc.getElementById('footer-content-fullname')) checkRaTruc(doc);
       if (root && (doc.getElementById(FIELDS.bgd.sel) || doc.getElementById(FIELDS.ldk.sel)) && !root.hasAttribute('data-lt-guard')) {
         root.setAttribute('data-lt-guard', CFG.VERSION);
         attach(doc);
