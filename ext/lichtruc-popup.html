@@ -117,7 +117,7 @@ function isDutyShift(s) {
 }
 async function rest(path) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: HEADERS });
-  if (!res.ok) throw new Error('Máy chủ trả lỗi ' + res.status);
+  if (!res.ok) { let m = ''; try { m = (await res.json()).message || ''; } catch (e) {} throw new Error('Máy chủ trả lỗi ' + res.status + (m ? ': ' + m : '')); }
   return res.json();
 }
 async function restAll(path) {
@@ -147,7 +147,7 @@ const api = {
     const from = `${year}-${pad(month)}-01`;
     const to = month === 12 ? `${year + 1}-01-01` : `${year}-${pad(month + 1)}-01`;
     const khoa = [...new Set([BGD, maKhoa].filter(Boolean))];
-    const rows = await restAll(`ChiTietLichTruc?select=MaNV,MaKhoa,NgayTruc,PhanCa,TenCa,ChucDanh&MaKhoa=in.${inList(khoa)}` +
+    const rows = await restAll(`ChiTietLichTruc?select=*&MaKhoa=in.${inList(khoa)}` +
       `&NgayTruc=gte.${from}&NgayTruc=lt.${to}&order=NgayTruc.asc`);
     const list = rows.map(r => ({ ...r, MaNV: String(r.MaNV).trim(), MaKhoa: String(r.MaKhoa).trim(),
       ChucDanh: String(r.ChucDanh || '').trim(), NgayTruc: normalizeDate(r.NgayTruc) })).filter(isDutyShift);
