@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.3.0',
+    VERSION: '3.4.0',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyAgCiAgICAicm9sZSI6ICJhbm9uIiwKICAgICJpc3MiOiAic3VwYWJhc2UtZGVtbyIsCiAgICAiaWF0IjogMTY0MTc2OTIwMCwKICAgICJleHAiOiAxNzk5NTM1NjAwCn0.dc_X5iR_VP_qT0zsiyj_I_OZ2T9FtRU2BBNWN8Bu4GE',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -23,8 +23,8 @@
   const RA_KHOA_ID = 'txtTHOIGIANKETTHUC';
   const BTN_SELECTOR = ['btnSave', 'btnKyCa', 'btnSaveRv', 'btnSaveCv'].map(id => '#' + id).join(',');
   const FIELDS = {
-    bgd: { sel: 'cboLANHDAOVIENID', txt: 'txtTKLANHDAOVIEN', label: 'Lãnh đạo viện' },
-    ldk: { sel: 'cboLANHDAOKHOAID', txt: 'txtTKLANHDAOKHOA', label: 'Lãnh đạo khoa' }
+    bgd: { sel: 'cboLANHDAOVIENID', txt: 'txtTKLANHDAOVIEN', label: 'Lãnh đạo viện', who: 'Lãnh đạo', title: 'Lãnh đạo viện' },
+    ldk: { sel: 'cboLANHDAOKHOAID', txt: 'txtTKLANHDAOKHOA', label: 'Lãnh đạo khoa', who: 'BS', title: 'Bác sĩ' }
   };
 
   // ---------- Tiện ích ----------
@@ -133,90 +133,72 @@
     }
     const selectedName = sel => { const o = sel.options[sel.selectedIndex]; return o && o.value ? nameOfOption(o.text) : ''; };
 
-    // ---------- Kiểm tra Lãnh đạo viện ----------
-    async function checkBGD() {
-      const sel = $(FIELDS.bgd.sel);
-      if (!sel) return null;
-      const date = dutyDate();
-      const name = selectedName(sel);
-      if (!name) return { status: 'empty' };
-      const key = sel.value + '|' + date;
-      try {
-        const onDuty = [...new Set((await getShifts(CFG.MA_KHOA_BGD, date, addDays(date, 1)))
-          .filter(s => s.NgayTruc === date).map(s => s.HoTen))];
-        if (!onDuty.length) return { status: 'info', key, text: `ⓘ Chưa có lịch trực Ban Giám đốc ngày ${vn(date)}` };
-        if (onDuty.some(n => norm(n) === norm(name))) return { status: 'ok', key, text: `✔ ${name} có lịch trực ngày ${vn(date)}` };
-        return {
-          status: 'block', key,
-          text: `⚠ ${name} KHÔNG trực ngày ${vn(date)}. Lãnh đạo trực: ${onDuty.join(', ')}`,
-          modal: {
-            title: '⚠ Lãnh đạo viện không có lịch trực',
-            lines: [['Lãnh đạo viện đang chọn: ', name, 'red'], [`không có trong lịch trực Ban Giám đốc ngày ${vn(date)}.`],
-              ['Lãnh đạo trực ngày này: ', onDuty.join(', '), 'green']],
-            fixes: onDuty
-          }
-        };
-      } catch (e) { return { status: 'error', key, text: `ⓘ Không tải được lịch trực (${e.message})` }; }
-    }
-
-    // ---------- Kiểm tra Lãnh đạo khoa ----------
+    // ---------- Kiểm tra 1 ô (Lãnh đạo viện: lịch BGD; Lãnh đạo khoa: lịch của khoa) ----------
     const isAfterHours = () => { const h = refTime().getHours(); return h >= CFG.GIO_HET_HANH_CHINH || h < CFG.GIO_GIAO_CA; };
-    async function checkLDK() {
-      const sel = $(FIELDS.ldk.sel);
+    async function checkField(f) {
+      const F = FIELDS[f];
+      const sel = $(F.sel);
       if (!sel) return null;
       const date = dutyDate(), prev = addDays(date, -1);
       const optNames = [...sel.options].filter(o => o.value).map(o => nameOfOption(o.text));
       const name = selectedName(sel);
-      const key = sel.value + '|' + date + '|' + (isAfterHours() ? 'dem' : 'ngay');
+      const after = isAfterHours();
+      const key = sel.value + '|' + date + '|' + (after ? 'dem' : 'ngay');
+      const W = F.who;
       try {
-        const maKhoa = await detectKhoa(optNames);
-        if (!maKhoa) return { status: name ? 'info' : 'empty', key, text: 'ⓘ Không nhận ra khoa từ danh sách bác sĩ (tên trên HIS và phần mềm lịch trực khác nhau?)' };
-        const [shifts, khoa] = await Promise.all([getShifts(maKhoa, prev, addDays(date, 1)), getKhoa()]);
-        const tenKhoa = (khoa.find(k => String(k.MaKhoa).trim() === maKhoa) || {}).TenKhoa || maKhoa;
+        let maKhoa, tenKhoa;
+        if (f === 'bgd') { maKhoa = CFG.MA_KHOA_BGD; tenKhoa = 'Ban Giám đốc'; }
+        else {
+          maKhoa = await detectKhoa(optNames);
+          if (!maKhoa) return { status: name ? 'info' : 'empty', key, text: 'ⓘ Không nhận ra khoa từ danh sách bác sĩ (tên trên HIS và phần mềm lịch trực khác nhau?)' };
+          const khoa = await getKhoa();
+          tenKhoa = (khoa.find(k => String(k.MaKhoa).trim() === maKhoa) || {}).TenKhoa || maKhoa;
+        }
+        const shifts = await getShifts(maKhoa, prev, addDays(date, 1));
         const inSelect = new Set(optNames.map(norm));
-        const docsOn = dd => [...new Set(shifts.filter(s => s.NgayTruc === dd && inSelect.has(norm(s.HoTen))).map(s => s.HoTen))];
         const has = (list, n) => list.some(x => norm(x) === norm(n));
-        const today = docsOn(date), yest = docsOn(prev).filter(n => !has(today, n));
-        const after = isAfterHours();
-        const panel = { tenKhoa, date, prev, today, yest, optNames, after };
+        const on = dd => [...new Set(shifts.filter(s => s.NgayTruc === dd && inSelect.has(norm(s.HoTen))).map(s => s.HoTen))];
+        const today = on(date), yest = on(prev).filter(n => !has(today, n));
+        const panel = { f, tenKhoa, date, prev, today, yest, optNames, after };
+
         if (!name) return { status: 'empty', panel };
-        if (has(today, name)) return { status: 'ok', key, panel, text: `✔ BS ${name} đang trực ngày ${vn(date)}` };
-        if (!today.length) return { status: 'info', key, panel, text: `ⓘ Chưa có lịch trực bác sĩ ${tenKhoa} ngày ${vn(date)}` };
+        if (has(today, name)) return { status: 'ok', key, panel, text: `✔ ${W} ${name} đang trực ngày ${vn(date)}` };
+        if (!today.length) return { status: 'info', key, panel, text: `ⓘ Chưa có lịch trực ${tenKhoa} ngày ${vn(date)}` };
 
         const nowTxt = today.join(', ');
         const wasYest = has(yest, name);
         const why = wasYest ? `trực ngày ${vn(prev)}, đã hết ca lúc ${CFG.GIO_GIAO_CA}h` : `không có lịch trực ngày ${vn(date)}`;
 
-        // Từ 18h đến 7h sáng: chỉ BS trực được chọn → CHẶN HẲN
+        // Từ 18h đến 7h sáng: chỉ người trực được chọn → CHẶN HẲN
         if (after) return {
           status: 'deny', key, panel,
-          text: `⛔ Sau ${CFG.GIO_HET_HANH_CHINH}h chỉ được chọn BS trực (${nowTxt}). BS ${name} ${why} – KHÔNG CHO PHÉP.`,
+          text: `⛔ Sau ${CFG.GIO_HET_HANH_CHINH}h chỉ được chọn ${W} trực (${nowTxt}). ${W} ${name} ${why} – KHÔNG CHO PHÉP.`,
           modal: {
             hard: true,
-            title: '⛔ Nhân viên không trực – không cho phép',
-            lines: [['Lãnh đạo khoa đang chọn: ', 'BS ' + name, 'red'], [`${why}.`],
-              [`Từ ${CFG.GIO_HET_HANH_CHINH}h đến ${CFG.GIO_GIAO_CA}h sáng chỉ được chọn bác sĩ trực: `, nowTxt, 'green']],
+            title: `⛔ ${F.title} không trực – không cho phép`,
+            lines: [[`${F.label} đang chọn: `, name, 'red'], [`${why}.`],
+              [`Từ ${CFG.GIO_HET_HANH_CHINH}h đến ${CFG.GIO_GIAO_CA}h sáng chỉ được chọn ${W} trực: `, nowTxt, 'green']],
             fixes: today
           }
         };
         if (wasYest) return {
           status: 'block', key, panel,
-          text: `⚠ BS ${name} trực ngày ${vn(prev)}, ĐÃ HẾT CA lúc ${CFG.GIO_GIAO_CA}h. BS đang trực: ${nowTxt}`,
+          text: `⚠ ${W} ${name} trực ngày ${vn(prev)}, ĐÃ HẾT CA lúc ${CFG.GIO_GIAO_CA}h. ${W} đang trực: ${nowTxt}`,
           modal: {
-            title: '⚠ Bác sĩ đã hết ca trực',
-            lines: [['Lãnh đạo khoa đang chọn: ', 'BS ' + name, 'red'],
+            title: `⚠ ${F.title} đã hết ca trực`,
+            lines: [[`${F.label} đang chọn: `, name, 'red'],
               [`trực ngày ${vn(prev)} và đã hết ca lúc ${CFG.GIO_GIAO_CA}h sáng ngày ${vn(date)}.`],
-              ['Bác sĩ đang trực: ', nowTxt, 'green']],
+              [`${F.title} đang trực: `, nowTxt, 'green']],
             fixes: today
           }
         };
         return {
           status: 'warn', key, panel,
-          text: `ⓘ BS ${name} không trực ngày ${vn(date)} – chỉ được chọn đến ${CFG.GIO_HET_HANH_CHINH}h. BS đang trực: ${nowTxt}`
+          text: `ⓘ ${W} ${name} không trực ngày ${vn(date)} – chỉ được chọn đến ${CFG.GIO_HET_HANH_CHINH}h. ${W} đang trực: ${nowTxt}`
         };
-      } catch (e) { return { status: 'error', key, text: `ⓘ Không tải được lịch trực khoa (${e.message})` }; }
+      } catch (e) { return { status: 'error', key, text: `ⓘ Không tải được lịch trực (${e.message})` }; }
     }
-    const CHECKS = { bgd: checkBGD, ldk: checkLDK };
+    const CHECKS = { bgd: () => checkField('bgd'), ldk: () => checkField('ldk') };
 
     // ---------- Dòng trạng thái + bảng bác sĩ ----------
     const COLORS = { deny: ['#fff', '#b91c1c'], ok: ['#065f46', '#d1fae5'], block: ['#991b1b', '#fee2e2'], warn: ['#92400e', '#fef3c7'], info: ['#475569', '#f1f5f9'], error: ['#475569', '#f1f5f9'] };
@@ -238,17 +220,18 @@
         if (!r.text || !COLORS[r.status]) b.style.display = 'none';
         else { const [c, bg] = COLORS[r.status]; b.style.display = 'block'; b.style.color = c; b.style.background = bg; b.textContent = r.text; }
       }
-      if (f === 'ldk' && r.panel) renderPanel(r.panel);
+      if (r.panel) renderPanel(r.panel);
     }
     function renderPanel(p) {
-      const box = ensureBox('ldk', 'lt-panel-ldk');
+      const W = FIELDS[p.f].who;
+      const box = ensureBox(p.f, 'lt-panel-' + p.f);
       if (!box) return;
       box.style.cssText += ';background:#f8fafc;border:1px solid #cbd5e1;font-weight:normal;color:#1e293b;margin-top:3px;';
       box.textContent = '';
       const head = doc.createElement('div');
       head.style.cssText = 'font-weight:bold;margin-bottom:2px;';
-      head.textContent = `Bác sĩ ${p.tenKhoa} — trực ${vnShort(p.date)}: ${p.today.join(', ') || 'chưa có lịch'}` +
-        (p.after ? `  (sau ${CFG.GIO_HET_HANH_CHINH}h chỉ được chọn BS trực)` : '');
+      head.textContent = `${p.f === 'bgd' ? 'Ban Giám đốc' : 'Bác sĩ ' + p.tenKhoa} — trực ${vnShort(p.date)}: ${p.today.join(', ') || 'chưa có lịch'}` +
+        (p.after ? `  (sau ${CFG.GIO_HET_HANH_CHINH}h chỉ được chọn ${W} trực)` : '');
       if (p.after) head.style.color = '#b91c1c';
       box.appendChild(head);
       const has = (list, n) => list.some(x => norm(x) === norm(n));
@@ -262,7 +245,7 @@
         chip.textContent = n + tag;
         chip.title = p.after && !has(p.today, n) ? 'Sau giờ hành chính không được chọn' : 'Bấm để chọn ' + n;
         chip.style.cssText = 'display:inline-block;margin:2px 3px 0 0;padding:1px 6px;border-radius:10px;cursor:pointer;' + css;
-        chip.onclick = () => fixField('ldk', n, false);
+        chip.onclick = () => fixField(p.f, n, false);
         box.appendChild(chip);
       });
     }
@@ -404,17 +387,16 @@
       guard(() => clickWithBypass(btn));
     }, true);
 
-    // Đổi lựa chọn → kiểm tra lại; Lãnh đạo khoa chọn BS đã hết ca → cảnh báo NGAY
+    // Đổi lựa chọn → kiểm tra lại; chọn người không hợp lệ → cảnh báo NGAY
     doc.addEventListener('change', async e => {
       const id = e.target && e.target.id;
       if (id === RA_KHOA_ID) { refresh('bgd', true); refresh('ldk', true); return; }
-      if (id === FIELDS.bgd.sel) { refresh('bgd', true); return; }
-      if (id === FIELDS.ldk.sel) {
-        const r = await refresh('ldk', true);
-        if (!fixing && r && r.modal && (r.status === 'deny' || (r.status === 'block' && r.key !== accepted.ldk))) {
-          const a = await askModal('ldk', r.modal);
-          if (a === 'continue' && r.status === 'block') accepted.ldk = r.key;
-        }
+      const f = id === FIELDS.bgd.sel ? 'bgd' : id === FIELDS.ldk.sel ? 'ldk' : '';
+      if (!f) return;
+      const r = await refresh(f, true);
+      if (!fixing && r && r.modal && (r.status === 'deny' || (r.status === 'block' && r.key !== accepted[f]))) {
+        const a = await askModal(f, r.modal);
+        if (a === 'continue' && r.status === 'block') accepted[f] = r.key;
       }
     }, true);
 
