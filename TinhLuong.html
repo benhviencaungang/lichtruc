@@ -298,15 +298,62 @@
         // =====================================================================
         const findCV = ma => DB.chucVu.find(c => c.MaChucVu === ma);
         const findCD = ma => DB.cdnn.find(c => c.MaCDNN === ma);
-        const loaiDonVi = ten => { const f = foldVN(ten).trim(); return /^ban giam doc/.test(f) ? 0 : /^phong/.test(f) ? 1 : /^khoa/.test(f) ? 2 : 3; };
-        const khoaChinh = u => (u.MaKhoa || '').split(',').map(x => x.trim()).filter(Boolean)[0] || '';
-        function donVi(u) {
-            const hs = DB.hoso[u.MaNV] || {}, ma = khoaChinh(u), k = DB.khoa.find(x => x.MaKhoa === ma), ten = k ? k.TenKhoa : '';
-            if (['GD', 'PGD'].includes(hs.MaChucVu) || ma === 'BGD' || (ten && loaiDonVi(ten) === 0)) return { key: '__BGD', ten: 'Ban Giám đốc', rank: [0, 0, ''] };
-            if (!k) return { key: ma || '__NONE', ten: ma || 'Chưa gán khoa / phòng', rank: [9, 0, foldVN(ma)] };
-            const tt = (k.ThuTu !== undefined && k.ThuTu !== null && k.ThuTu !== '' && !isNaN(+k.ThuTu)) ? +k.ThuTu : 9999;
-            return { key: ma, ten, rank: [loaiDonVi(ten), tt, foldVN(ten)] };
+        // ---------- GỘP ĐƠN VỊ & THỨ TỰ: Ban Giám đốc → KHTH → TCHC → TCKT → các phòng khác → các khoa ----------
+        // Gộp tổ về phòng chủ quản (giống chamcong.html): CNTT → KHTH; Điện nước, Bảo vệ, Tài xế → TCHC; Tài vụ → TCKT.
+        // Người chọn từ 2 đơn vị trở lên → KHTH (trừ Mã NV trong danh sách ngoại lệ Ban Giám đốc).
+        const BGD_KEY = '__BGD';
+        const gonTen = s => foldVN(s).replace(/[^a-z0-9]/g, '');
+        const NHOM_CHA = [
+            { id: 'KHTH', rank: 1, ten: 'Phòng Kế hoạch tổng hợp', ten_cha: ['kehoachtonghop'], ten_con: ['congnghethongtin'], ma_cha: ['KHTH'], ma: ['KHTH', 'CNTT'] },
+            { id: 'TCHC', rank: 2, ten: 'Phòng Tổ chức - Hành chính', ten_cha: ['tochuchanhchanh', 'tochuchanhchinh'], ten_con: ['taixe', 'baove', 'diennuoc'], ma_cha: ['TOCHUCHANHCHANH', 'TCHC'], ma: ['TCHC', 'TOCHUCHANHCHANH', 'TAIXE', 'BAOVE', 'DN'] },
+            { id: 'TCKT', rank: 3, ten: 'Phòng Tài chính - Kế toán', ten_cha: ['taichinhketoan'], ten_con: ['taivu'], ma_cha: ['TAICHINHKETOAN', 'TCKT'], ma: ['TCKT', 'TAICHINHKETOAN', 'TAIVU'] }
+        ];
+        const GOP_KHOA = [ { con: ['lienkhoa'], cha: ['khambenh'] } ];
+        function timPhongCha(n) {
+            return DB.khoa.find(k => n.ma_cha.includes(String(k.MaKhoa).toUpperCase()))
+                || DB.khoa.find(k => { const c = gonTen(k.TenKhoa); return c.startsWith('phong') && n.ten_cha.some(kw => c.includes(kw)); });
         }
+        function donViCha(ma) {
+            const M = String(ma || '').trim().toUpperCase();
+            const k = DB.khoa.find(x => String(x.MaKhoa).toUpperCase() === M);
+            const ten = k ? k.TenKhoa : String(ma || ''), c = gonTen(ten);
+            if (M === 'BGD' || c.startsWith('bangiamdoc')) return { key: BGD_KEY, ten: 'Ban Giám đốc', rank: [0, 0, ''] };
+            // Gộp khoa: Liên Khoa → Khoa Khám Bệnh (thêm cặp mới vào GOP_KHOA nếu cần)
+            for (const g of GOP_KHOA) {
+                if (g.con.some(kw => c.includes(kw)) && !g.cha.some(kw => c.includes(kw))) {
+                    const kc = DB.khoa.find(x => { const t = gonTen(x.TenKhoa); return g.cha.some(kw => t.includes(kw)) && !g.con.some(kw => t.includes(kw)); });
+                    if (kc) return donViCha(kc.MaKhoa);
+                }
+            }
+            for (const n of NHOM_CHA) {
+                const laCon = (c.startsWith('to') || c.startsWith('phong')) && n.ten_con.some(kw => c.includes(kw));
+                const laCha = c.startsWith('phong') && n.ten_cha.some(kw => c.includes(kw));
+                if (n.ma.includes(M) || laCon || laCha) {
+                    const p = timPhongCha(n);
+                    return { key: 'NHOM_' + n.id, ten: p ? p.TenKhoa : n.ten, rank: [n.rank, 0, ''] };
+                }
+            }
+            if (!k) return { key: M || '__NONE', ten: ma || 'Chưa gán khoa / phòng', rank: [9, 0, c] };
+            const tt = (k.ThuTu !== undefined && k.ThuTu !== null && k.ThuTu !== '' && !isNaN(+k.ThuTu)) ? +k.ThuTu : 9999;
+            const f = foldVN(ten).trim();
+            return { key: k.MaKhoa, ten, rank: [/^phong/.test(f) ? 4 : /^khoa/.test(f) ? 5 : 6, tt, f] };
+        }
+        function donVi(u) {
+            const hs = DB.hoso[u.MaNV] || {};
+            const bgd = { key: BGD_KEY, ten: 'Ban Giám đốc', rank: [0, 0, ''] };
+            // 1. Ngoại lệ: Mã NV luôn xếp vào Ban Giám đốc (sửa ở Danh mục & cấu hình > Cấu hình chung)
+            const ngoaiLe = String(DB.cfg.NgoaiLeBGD ?? '123').split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+            if (ngoaiLe.includes(String(u.MaNV).trim())) return bgd;
+            // 2. Chọn từ 2 đơn vị trở lên (kể cả có Ban Giám đốc) → Phòng Kế hoạch tổng hợp
+            const ds = (u.MaKhoa || '').split(',').map(x => x.trim()).filter(Boolean);
+            const cha = [...new Map(ds.map(donViCha).map(c => [c.key, c])).values()];
+            if (cha.length >= 2) return donViCha('KHTH');
+            // 3. Chức vụ Giám đốc / Phó Giám đốc → Ban Giám đốc
+            if (['GD', 'PGD'].includes(hs.MaChucVu)) return bgd;
+            // 4. Một đơn vị: theo đơn vị đó (tổ đã gộp về phòng chủ quản)
+            return cha[0] || { key: '__NONE', ten: 'Chưa gán khoa / phòng', rank: [9, 0, ''] };
+        }
+
         function sortKey(u) {
             const hs = DB.hoso[u.MaNV] || {}, cv = findCV(hs.MaChucVu), cd = findCD(hs.MaCDNN), dv = donVi(u);
             const p = foldVN(u.HoTen).trim().split(/\s+/); const ten = (p.pop() || '') + ' ' + p.join(' ');
