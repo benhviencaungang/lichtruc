@@ -1,0 +1,1631 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quản lý thông tin nhân viên - BVĐKKV Cầu Ngang</title>
+    <link rel="icon" type="image/x-icon" href="logo.ico">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-config.js"></script>
+    <script>
+        tailwind.config = { theme: { extend: { colors: { medical: { 50: '#f0fdfa', 100: '#ccfbf1', 200: '#99f6e4', 500: '#14b8a6', 600: '#0d9488', 700: '#0f766e', 900: '#134e4a' } } } } };
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .fade-in { animation: fadeIn .3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .modal-container { max-height: 92vh !important; display: flex; flex-direction: column; }
+        .modal-body-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1; padding: 1.25rem; }
+        .modal-footer-fixed { flex-shrink: 0; padding: 1rem 1.25rem; background-color: #f8fafc; border-top: 1px solid #e2e8f0; }
+    </style>
+</head>
+
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
+    <!-- THÔNG BÁO NHỎ -->
+    <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col space-y-2 pointer-events-none"></div>
+
+    <!-- MÀN CHỜ -->
+    <div id="global-loading" class="hidden fixed inset-0 bg-slate-900/70 z-[9999] flex flex-col items-center justify-center">
+        <i data-lucide="loader-2" class="w-12 h-12 text-medical-500 animate-spin mb-4"></i>
+        <p class="text-white font-bold text-lg">Đang xử lý dữ liệu lên máy chủ...</p>
+        <p class="text-yellow-400 text-sm mt-1">Vui lòng KHÔNG đóng trình duyệt lúc này!</p>
+    </div>
+
+    <!-- HỘP XÁC NHẬN -->
+    <div id="custom-confirm-modal" class="hidden fixed inset-0 bg-slate-900/50 z-[100] flex items-center justify-center">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden mx-4">
+            <div class="bg-slate-50 px-6 py-4 border-b font-bold flex items-center text-slate-800" id="confirm-modal-title">Xác nhận</div>
+            <div class="p-6">
+                <p class="text-sm text-slate-600 mb-6 whitespace-pre-line leading-relaxed" id="confirm-modal-desc"></p>
+                <div class="flex justify-end space-x-3">
+                    <button onclick="closeConfirmModal()" class="px-4 py-2 text-sm bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg">Hủy</button>
+                    <button onclick="executeConfirmAction()" class="px-4 py-2 text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow">Đồng ý</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- THANH TRÊN CÙNG -->
+    <header class="bg-white border-b border-slate-200 px-4 py-3 flex justify-between items-center shadow-sm sticky top-0 z-40">
+        <div class="flex items-center gap-3 min-w-0">
+            <a href="index.html" class="p-2 text-slate-500 hover:text-medical-600 hover:bg-slate-100 rounded-lg flex items-center text-sm shrink-0" title="Về trang chính">
+                <i data-lucide="arrow-left" class="w-4 h-4 md:mr-1"></i><span class="hidden md:inline">Trang chính</span>
+            </a>
+            <img src="logo.ico" alt="Logo BV" class="w-9 h-9 object-contain shrink-0" onerror="this.style.display='none'">
+            <div class="min-w-0">
+                <h1 class="font-bold text-slate-800 leading-tight truncate">Quản lý thông tin nhân viên</h1>
+                <p class="text-[10px] text-slate-500 uppercase tracking-wider">BVĐKKV Cầu Ngang</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-3 shrink-0">
+            <button onclick="HSNV.open()" class="p-2 text-slate-500 hover:text-medical-600 hover:bg-slate-100 rounded-full" title="Tải lại dữ liệu"><i data-lucide="refresh-ccw" class="w-4 h-4"></i></button>
+            <div class="hidden md:block text-right border-l pl-3 border-slate-300">
+                <p class="text-sm font-semibold text-slate-800" id="user-fullname"></p>
+                <p class="text-xs text-slate-500" id="user-role"></p>
+            </div>
+        </div>
+    </header>
+
+    <!-- NỘI DUNG -->
+    <main class="flex-1 p-4 md:p-6">
+        <div id="view-hoso-nhanvien" class="fade-in space-y-4 max-w-[1600px] mx-auto"></div>
+    </main>
+
+    <!-- ===================== FOOTER ===================== -->
+    <footer class="no-print shrink-0 w-full bg-[#37424a] text-slate-300 font-sans text-[11px] border-t-2 border-teal-500">
+        <div class="w-full px-4 py-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                <span class="font-bold text-teal-400 uppercase">BVĐKKV Cầu Ngang</span>
+                <span class="hidden lg:inline">Số 34 Nguyễn Trí Tài, ấp Minh Thuận A, Xã Cầu Ngang, Tỉnh Vĩnh Long</span>
+                <span class="hidden md:inline">ĐT: 0294 3725209</span>
+                <span class="hidden md:inline">Email: bvdkcaungang@gmail.com</span>
+            </div>
+            <div class="text-slate-400">
+                Phần mềm nội bộ do Phòng CNTT phát triển &middot; &copy; 2026 Designed by Quốc Huy
+            </div>
+        </div>
+    </footer>
+    <!-- =================== HẾT FOOTER =================== -->
+
+    <script>
+        // =====================================================================
+        // CÁC HÀM DÙNG CHUNG (bản rút gọn từ index.html để trang chạy độc lập)
+        // =====================================================================
+        let currentUser = null;
+        let MOCK_DB = { khoa: [], users: [], danToc: [] };
+        let confirmActionFn = null;
+
+        function showGlobalLoading() { document.getElementById('global-loading').classList.remove('hidden'); }
+        function hideGlobalLoading() { document.getElementById('global-loading').classList.add('hidden'); }
+
+        function showToast(message, type = 'success') {
+            const c = document.getElementById('toast-container'); if (!c) return;
+            const t = document.createElement('div');
+            const bg = type === 'error' ? 'bg-red-600' : (type === 'warning' ? 'bg-orange-500' : 'bg-emerald-600');
+            t.className = `${bg} text-white px-4 py-3 rounded-lg shadow-lg flex items-center fade-in transition-opacity duration-300`;
+            t.innerHTML = `<i data-lucide="${type === 'error' ? 'alert-circle' : 'check-circle'}" class="w-5 h-5 mr-2"></i><span></span>`;
+            t.querySelector('span').textContent = message;
+            c.appendChild(t);
+            try { lucide.createIcons(); } catch (e) { }
+            setTimeout(() => { t.classList.add('opacity-0'); setTimeout(() => t.remove(), 300); }, 3500);
+        }
+
+        function showConfirmModal(title, desc, actionFn) {
+            document.getElementById('confirm-modal-title').textContent = title;
+            document.getElementById('confirm-modal-desc').innerText = desc;
+            confirmActionFn = actionFn;
+            document.getElementById('custom-confirm-modal').classList.remove('hidden');
+        }
+        function closeConfirmModal() { document.getElementById('custom-confirm-modal').classList.add('hidden'); confirmActionFn = null; }
+        function executeConfirmAction() { const fn = confirmActionFn; closeConfirmModal(); if (fn) fn(); }
+
+        function normalizeDateStr(val) {
+            if (!val) return "";
+            if (val instanceof Date) {
+                if (isNaN(val.getTime())) return "";
+                return `${val.getFullYear()}-${String(val.getMonth() + 1).padStart(2, '0')}-${String(val.getDate()).padStart(2, '0')}`;
+            }
+            const s = String(val).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+            const parts = s.split(/[T\s]/)[0].split(/[\/\-]/);
+            if (parts.length === 3) {
+                if (parts[2].length === 4) return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+                if (parts[0].length === 4) return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+            }
+            const d = new Date(val);
+            if (!isNaN(d.getTime())) return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            return s.substring(0, 10);
+        }
+
+        function formatSDT(val) {
+            if (!val) return "";
+            const s = String(val).trim();
+            return (/^\d+$/.test(s) && !s.startsWith('0') && !s.startsWith('+')) ? '0' + s : s;
+        }
+
+        async function fetchAllSupabase(tableName, selectQuery = '*') {
+            let all = [], from = 0; const step = 1000;
+            for (let i = 0; i < 20; i++) {
+                const { data, error } = await _supabase.from(tableName).select(selectQuery).range(from, from + step - 1);
+                if (error) { console.error(`Lỗi tải bảng ${tableName}:`, error); return { data: all, error }; }
+                if (!data || !data.length) break;
+                all.push(...data);
+                if (data.length < step) break;
+                from += step;
+            }
+            return { data: all, error: null };
+        }
+
+        // Ghi nhật ký: thêm 1 dòng vào bảng LichSuThaoTac (cùng cấu trúc với index.html)
+        async function logActivity(actionDesc, details = "") {
+            if (!currentUser) return;
+            const log = {
+                ID: "LOG_" + Date.now(), ThoiGian: new Date().toLocaleString('vi-VN'), TaiKhoan: currentUser.HoTen,
+                VaiTro: currentUser.Role === 'Admin_KHTH' ? 'Admin' : 'Khoa', HanhDong: actionDesc, ChiTiet: details
+            };
+            const { error } = await _supabase.from('LichSuThaoTac').insert(log);
+            if (error) console.warn('Không ghi được nhật ký:', error.message);
+        }
+    </script>
+
+    <script>
+/* =====================================================================
+   MODULE: QUẢN LÝ THÔNG TIN NHÂN VIÊN (chỉ Admin KHTH và Admin TCHC)
+   ===================================================================== */
+(function () {
+    'use strict';
+
+    const BUCKET = 'hoso-nhanvien';
+    const MAX_FILE_MB = 20;
+    const XLSX_CDN = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+
+    const S = {
+        users: [], hoso: {}, cdnn: [], bangLuong: {}, chucVu: [], trinhDo: [],
+        cfg: { HangBenhVien: '2', LuongCoSo: '2530000' },
+        current: null, qt: [], tep: [], qtLoai: 'CongTac', quick: '', dmTab: 'cdnn', dmRows: [], dmRemoved: []
+    };
+
+    // ------------------------------------------------------------------ tiện ích
+    const $ = id => document.getElementById(id);
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const nd = v => (v ? normalizeDateStr(v) : '');
+    const d2vn = v => { const n = nd(v); return n ? n.split('-').reverse().join('/') : ''; };
+    const num = v => (v === '' || v === null || v === undefined || isNaN(+v)) ? null : +v;
+    const money = n => Math.round(n || 0).toLocaleString('vi-VN') + ' đ';
+    const todayMid = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; };
+    const daysTo = v => { const n = nd(v); if (!n) return null; return Math.round((new Date(n + 'T00:00:00') - todayMid()) / 86400000); };
+    // Quyền: Admin KHTH, hoặc Admin khoa thuộc Phòng Tổ chức - Hành chính (mã khoa TOCHUCHANHCHANH)
+    const MA_KHOA_TCHC = 'TOCHUCHANHCHANH';
+    const isAdmin = () => {
+        if (typeof currentUser === 'undefined' || !currentUser) return false;
+        if (currentUser.Role === 'Admin_KHTH') return true;
+        return currentUser.Role === 'Admin_Khoa' && (currentUser.KhoaList || []).map(k => String(k).trim()).includes(MA_KHOA_TCHC);
+    };
+    const NO_PERM = 'Chỉ Admin KHTH và Admin TCHC được truy cập mục này.';
+    const icons = () => { try { lucide.createIcons(); } catch (e) { } };
+    const tenKhoa = s => (s || '').split(',').map(x => x.trim()).filter(Boolean)
+        .map(ma => (MOCK_DB.khoa.find(k => k.MaKhoa === ma) || {}).TenKhoa || ma).join(', ');
+    const findCDNN = ma => S.cdnn.find(c => c.MaCDNN === ma);
+    const findCV = ma => S.chucVu.find(c => c.MaChucVu === ma);
+    const findTD = ma => S.trinhDo.find(c => c.MaTrinhDo === ma);
+    const heSoBac = maCDNN => { const c = findCDNN(maCDNN); const bl = c && S.bangLuong[c.LoaiVC]; return bl && Array.isArray(bl.HeSoBac) ? bl.HeSoBac.map(Number) : []; };
+    const hangKey = () => ({ DB: 'HS_DacBiet', '1': 'HS_Hang1', '2': 'HS_Hang2', '3': 'HS_Hang3', '4': 'HS_Hang4' }[S.cfg.HangBenhVien] || 'HS_Hang2');
+    const pcChucVuAuto = maCV => { const c = findCV(maCV); return c ? (+c[hangKey()] || 0) : 0; };
+    const safeName = n => String(n).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+        .replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/_+/g, '_').slice(-80);
+    const MIME_BY_EXT = {
+        pdf: 'application/pdf', doc: 'application/msword',
+        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png'
+    };
+
+    // Ngày nghỉ hưu dự kiến theo lộ trình NĐ 135/2020/NĐ-CP (điều kiện lao động bình thường)
+    function ngayNghiHuu(ngaySinh, gioiTinh) {
+        const n = nd(ngaySinh); if (!n || !gioiTinh) return null;
+        const b = new Date(n + 'T00:00:00'); const male = gioiTinh === 'Nam';
+        for (let y = b.getFullYear() + 55; y <= b.getFullYear() + 63; y++) {
+            const months = male ? (y >= 2028 ? 744 : 720 + 3 * Math.max(0, y - 2020))
+                : (y >= 2035 ? 720 : 660 + 4 * Math.max(0, y - 2020));
+            const d = new Date(b); d.setMonth(d.getMonth() + months);
+            if (d.getFullYear() === y) return d;
+        }
+        return null;
+    }
+    const dateToStr = d => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
+
+    // ------------------------------------------------------------------ cấu hình trường
+    const OPT = {
+        GioiTinh: ['Nam', 'Nữ'],
+        HonNhan: ['Độc thân', 'Đã kết hôn', 'Ly hôn', 'Góa'],
+        NhomMau: ['A', 'B', 'AB', 'O'],
+        LoaiNhanSu: ['Viên chức', 'Viên chức tập sự', 'Hợp đồng lao động', 'Hợp đồng chuyên môn', 'Hợp đồng dịch vụ (NĐ 111)', 'Biệt phái đến'],
+        LoaiHopDong: ['HĐLV không xác định thời hạn', 'HĐLV xác định thời hạn', 'HĐLĐ không xác định thời hạn', 'HĐLĐ xác định thời hạn', 'Hợp đồng thử việc', 'Hợp đồng dịch vụ'],
+        TrangThai: ['Đang làm việc', 'Nghỉ thai sản', 'Đi học dài hạn', 'Biệt phái', 'Nghỉ không lương', 'Tạm đình chỉ', 'Đã nghỉ việc', 'Đã nghỉ hưu'],
+        HinhThucDT: ['Chính quy', 'Liên thông', 'Vừa làm vừa học', 'Đào tạo từ xa', 'Cử tuyển'],
+        HocHam: ['Phó Giáo sư', 'Giáo sư'],
+        LLCT: ['Sơ cấp', 'Trung cấp', 'Cao cấp', 'Cử nhân'],
+        QLNN: ['Chuyên viên', 'Chuyên viên chính', 'Chuyên viên cao cấp'],
+        LoaiGiay: ['Chứng chỉ hành nghề', 'Giấy phép hành nghề'],
+        UuDai: ['100', '90', '80', '70', '60', '50', '40', '30', '20', '0'],
+        // Ngân hàng đang hoạt động tại Việt Nam (cập nhật 12/2026). Thiếu thì chọn "Khác" để gõ tay.
+        NganHang: [
+            ['Nhà nước / Chính sách', ['Agribank - NH Nông nghiệp và Phát triển Nông thôn VN', 'BIDV - NH TMCP Đầu tư và Phát triển VN', 'Vietcombank - NH TMCP Ngoại thương VN', 'VietinBank - NH TMCP Công Thương VN',
+                'VBSP - NH Chính sách xã hội', 'VDB - NH Phát triển Việt Nam', 'Co-opBank - NH Hợp tác xã Việt Nam',
+                'VCBNeo - NH TM TNHH MTV Ngoại thương Công nghệ số (CBBank cũ)', 'MBV - NH TNHH MTV Việt Nam Hiện Đại (OceanBank cũ)', 'Vikki Bank - NH TNHH MTV Số Vikki (DongA Bank cũ)', 'GPBank - NH TNHH MTV Dầu khí Toàn cầu']],
+            ['Thương mại cổ phần', ['ABBANK - NH TMCP An Bình', 'ACB - NH TMCP Á Châu', 'BAC A BANK - NH TMCP Bắc Á', 'BaoViet Bank - NH TMCP Bảo Việt', 'BVBank - NH TMCP Bản Việt',
+                'Eximbank - NH TMCP Xuất Nhập khẩu VN', 'HDBank - NH TMCP Phát triển TP.HCM', 'KienlongBank - NH TMCP Kiên Long', 'LPBank - NH TMCP Lộc Phát Việt Nam', 'MB - NH TMCP Quân đội',
+                'MSB - NH TMCP Hàng Hải VN', 'Nam A Bank - NH TMCP Nam Á', 'NCB - NH TMCP Quốc Dân', 'OCB - NH TMCP Phương Đông', 'PGBank - NH TMCP Thịnh vượng và Phát triển',
+                'PVcomBank - NH TMCP Đại Chúng VN', 'Sacombank - NH TMCP Sài Gòn Thương Tín', 'Saigonbank - NH TMCP Sài Gòn Công Thương', 'SCB - NH TMCP Sài Gòn', 'SeABank - NH TMCP Đông Nam Á',
+                'SHB - NH TMCP Sài Gòn - Hà Nội', 'Techcombank - NH TMCP Kỹ Thương VN', 'TPBank - NH TMCP Tiên Phong', 'VIB - NH TMCP Quốc tế VN', 'VietABank - NH TMCP Việt Á',
+                'Vietbank - NH TMCP Việt Nam Thương Tín', 'VPBank - NH TMCP Việt Nam Thịnh Vượng']],
+            ['Liên doanh / 100% vốn nước ngoài', ['IVB - NH TNHH Indovina', 'VRB - NH Liên doanh Việt - Nga', 'CIMB Việt Nam', 'Hong Leong Việt Nam', 'HSBC Việt Nam', 'Public Bank Việt Nam',
+                'Shinhan Việt Nam', 'Standard Chartered Việt Nam', 'UOB Việt Nam', 'Woori Việt Nam']]
+        ],
+        LoaiTep: ['Bằng cấp', 'Chứng chỉ - CCHN', 'Quyết định', 'Hợp đồng', 'Lý lịch - Sơ yếu', 'CCCD', 'Khen thưởng - Kỷ luật', 'Giấy khám sức khỏe', 'Ảnh thẻ 3x4', 'Khác']
+    };
+
+    // [tab, nguồn ('nv' = bảng NhanVien, 'hs' = HoSoNhanVien, 'h' = tiêu đề), cột, nhãn, kiểu, tùy chọn, rộng]
+    const F = [
+        [1, 'h', '', 'Thông tin cá nhân'],
+        [1, 'nv', 'HoTen', 'Họ và tên *', 'text'],
+        [1, 'hs', 'HoTenKhaiSinh', 'Họ tên khai sinh (nếu khác)', 'text'],
+        [1, 'hs', 'TenGoiKhac', 'Tên gọi khác', 'text'],
+        [1, 'hs', 'GioiTinh', 'Giới tính', 'select', OPT.GioiTinh],
+        [1, 'hs', 'NgaySinh', 'Ngày sinh', 'date'],
+        [1, 'hs', 'NoiSinh', 'Nơi sinh', 'text'],
+        [1, 'hs', 'QueQuan', 'Quê quán', 'text'],
+        [1, 'nv', 'dantoc', 'Dân tộc', 'dantoc'],
+        [1, 'hs', 'TonGiao', 'Tôn giáo', 'text'],
+        [1, 'hs', 'QuocTich', 'Quốc tịch', 'text'],
+        [1, 'hs', 'TinhTrangHonNhan', 'Tình trạng hôn nhân', 'select', OPT.HonNhan],
+        [1, 'hs', 'NhomMau', 'Nhóm máu', 'select', OPT.NhomMau],
+        [1, 'h', '', 'Giấy tờ, liên hệ'],
+        [1, 'nv', 'CCCD', 'Số CCCD (12 số)', 'text'],
+        [1, 'hs', 'NgayCapCCCD', 'Ngày cấp CCCD', 'date'],
+        [1, 'hs', 'NoiCapCCCD', 'Nơi cấp CCCD', 'text'],
+        [1, 'hs', 'ThuongTru', 'Địa chỉ thường trú', 'text', null, true],
+        [1, 'hs', 'TamTru', 'Chỗ ở hiện nay', 'text', null, true],
+        [1, 'nv', 'SDT', 'Số điện thoại', 'text'],
+        [1, 'nv', 'Email', 'Email', 'text'],
+        [1, 'hs', 'MaSoThue', 'Mã số thuế cá nhân', 'text'],
+        [1, 'nv', 'BHXH', 'Mã số BHXH', 'text'],
+        [1, 'hs', 'SoBHYT', 'Số thẻ BHYT', 'text'],
+        [1, 'hs', 'SoTaiKhoan', 'Số tài khoản', 'text'],
+        [1, 'hs', 'NganHang', 'Ngân hàng', 'bank'],
+        [1, 'hs', 'LienHeKhanCap', 'Người liên hệ khẩn cấp (quan hệ, họ tên)', 'text'],
+        [1, 'hs', 'SDTKhanCap', 'SĐT người liên hệ khẩn cấp', 'text'],
+        [1, 'h', '', 'Đoàn thể'],
+        [1, 'hs', 'DangVien', 'Đảng viên', 'check'],
+        [1, 'hs', 'NgayVaoDang', 'Ngày vào Đảng', 'date'],
+        [1, 'hs', 'NgayChinhThucDang', 'Ngày chính thức', 'date'],
+        [1, 'hs', 'DoanVien', 'Đoàn viên TNCS', 'check'],
+        [1, 'hs', 'CongDoan', 'Công đoàn viên', 'check'],
+
+        [2, 'h', '', 'Chức vụ, chức danh'],
+        [2, 'hs', 'MaChucVu', 'Chức vụ', 'chucvu'],
+        [2, 'hs', 'NgayBoNhiemCV', 'Ngày bổ nhiệm chức vụ', 'date'],
+        [2, 'hs', 'NgayHetHanCV', 'Ngày hết thời hạn bổ nhiệm', 'date'],
+        [2, 'hs', 'MaCDNN', 'Chức danh nghề nghiệp', 'cdnn'],
+        [2, 'hs', 'NgayBoNhiemCDNN', 'Ngày bổ nhiệm chức danh NN', 'date'],
+        [2, 'hs', 'ViTriViecLam', 'Vị trí việc làm', 'text'],
+        [2, 'h', '', 'Thời gian công tác'],
+        [2, 'nv', 'NgayVaoLam', 'Ngày bắt đầu làm việc tại BV', 'date'],
+        [2, 'hs', 'NgayTuyenDung', 'Ngày tuyển dụng', 'date'],
+        [2, 'hs', 'SoQDTuyenDung', 'Số QĐ tuyển dụng', 'text'],
+        [2, 'hs', 'NgayVaoNganh', 'Ngày vào ngành y tế', 'date'],
+        [2, 'hs', 'NgayHetTapSu', 'Ngày hết tập sự', 'date'],
+        [2, 'hs', 'NgayBHXHDauTien', 'Ngày đóng BHXH lần đầu', 'date'],
+        [2, 'h', '', 'Hợp đồng, trạng thái'],
+        [2, 'hs', 'LoaiNhanSu', 'Loại nhân sự', 'select', OPT.LoaiNhanSu],
+        [2, 'hs', 'LoaiHopDong', 'Loại hợp đồng', 'select', OPT.LoaiHopDong],
+        [2, 'hs', 'SoHopDong', 'Số hợp đồng', 'text'],
+        [2, 'hs', 'NgayKyHD', 'Ngày ký hợp đồng', 'date'],
+        [2, 'hs', 'NgayHetHanHD', 'Ngày hết hạn hợp đồng', 'date'],
+        [2, 'hs', 'TrangThaiCongTac', 'Trạng thái công tác', 'select', OPT.TrangThai],
+        [2, 'nv', 'NgayNghi', 'Ngày nghỉ việc / nghỉ hưu', 'date'],
+        [2, 'hs', 'GhiChuCongTac', 'Ghi chú công tác', 'textarea', null, true],
+
+        [3, 'h', '', 'Trình độ'],
+        [3, 'hs', 'MaTrinhDo', 'Trình độ chuyên môn cao nhất', 'trinhdo'],
+        [3, 'hs', 'ChuyenNganh', 'Chuyên ngành', 'text'],
+        [3, 'hs', 'TruongDaoTao', 'Trường / Cơ sở đào tạo', 'text'],
+        [3, 'hs', 'NamTotNghiep', 'Năm tốt nghiệp', 'number'],
+        [3, 'hs', 'HinhThucDaoTao', 'Hình thức đào tạo', 'select', OPT.HinhThucDT],
+        [3, 'hs', 'HocHam', 'Học hàm', 'select', OPT.HocHam],
+        [3, 'hs', 'LyLuanChinhTri', 'Lý luận chính trị', 'select', OPT.LLCT],
+        [3, 'hs', 'QuanLyNhaNuoc', 'Quản lý nhà nước', 'select', OPT.QLNN],
+        [3, 'hs', 'QuanLyBenhVien', 'Chứng chỉ quản lý bệnh viện', 'text'],
+        [3, 'hs', 'NgoaiNgu', 'Ngoại ngữ', 'text'],
+        [3, 'hs', 'TinHoc', 'Tin học', 'text'],
+        [3, 'hs', 'TiengDanToc', 'Tiếng dân tộc', 'text'],
+        [3, 'h', '', 'Chứng chỉ hành nghề / Giấy phép hành nghề'],
+        [3, 'hs', 'CCHN_LoaiGiay', 'Loại giấy', 'select', OPT.LoaiGiay],
+        [3, 'nv', 'CCHN', 'Số CCHN / GPHN', 'text'],
+        [3, 'hs', 'CCHN_NgayCap', 'Ngày cấp', 'date'],
+        [3, 'hs', 'CCHN_NoiCap', 'Nơi cấp', 'text'],
+        [3, 'hs', 'CCHN_NgayHetHan', 'Ngày hết hạn / phải gia hạn', 'date'],
+        [3, 'hs', 'CCHN_VanBang', 'Văn bằng dùng để cấp', 'text'],
+        [3, 'hs', 'CCHN_PhamVi', 'Phạm vi hoạt động chuyên môn', 'textarea', null, true],
+        [3, 'hs', 'CME_SoGio', 'Số giờ đào tạo liên tục (CME) đã đạt', 'number'],
+        [3, 'hs', 'CME_DenNgay', 'CME tính đến ngày', 'date'],
+        [3, 'nv', 'ChungChiHS', 'Có chứng chỉ Hồi sức cấp cứu', 'check'],
+
+        [4, 'h', '', 'Ngạch, bậc'],
+        [4, 'hs', 'BacLuong', 'Bậc lương', 'bac'],
+        [4, 'hs', 'HeSoLuong', 'Hệ số lương', 'number'],
+        [4, 'hs', 'PhanTramHuong', '% hưởng (tập sự 85%)', 'number'],
+        [4, 'hs', 'NgayHuongBac', 'Ngày hưởng bậc hiện tại', 'date'],
+        [4, 'hs', 'NgayNangBacTiep', 'Ngày nâng bậc kế tiếp', 'date'],
+        [4, 'h', '', 'Phụ cấp'],
+        [4, 'hs', 'PC_ChucVu', 'PC chức vụ (hệ số, trống = tự tính)', 'number'],
+        [4, 'hs', 'PC_VuotKhung', 'Thâm niên vượt khung (%)', 'number'],
+        [4, 'hs', 'PC_UuDaiNghe', 'Ưu đãi nghề (%)', 'select', OPT.UuDai],
+        [4, 'hs', 'PC_TrachNhiem', 'PC trách nhiệm (hệ số)', 'number'],
+        [4, 'hs', 'PC_DocHai', 'PC độc hại (hệ số)', 'number'],
+        [4, 'hs', 'PC_KhuVuc', 'PC khu vực (hệ số)', 'number'],
+        [4, 'hs', 'HeSoChenhLechBaoLuu', 'Hệ số chênh lệch bảo lưu', 'number'],
+        [4, 'hs', 'PC_Khac', 'Phụ cấp khác (đồng/tháng)', 'number'],
+        [4, 'hs', 'GhiChuLuong', 'Ghi chú lương', 'textarea', null, true]
+    ];
+    const FIELDS = F.filter(f => f[1] !== 'h');
+    const TABS = ['', 'Lý lịch', 'Công tác', 'Trình độ & CCHN', 'Lương & phụ cấp', 'Quá trình', 'Tệp đính kèm'];
+
+    const QT = {
+        CongTac: { label: 'Quá trình công tác', cols: { TuNgay: 'Từ ngày', DenNgay: 'Đến ngày', DonVi: 'Đơn vị / Khoa', NoiDung: 'Chức vụ / Công việc', SoQD: 'Số QĐ' } },
+        Luong: { label: 'Diễn biến lương', cols: { TuNgay: 'Ngày hưởng', NoiDung: 'Chức danh, bậc', HeSo: 'Hệ số', SoQD: 'Số QĐ', GhiChu: 'Ghi chú' } },
+        DaoTao: { label: 'Đào tạo, bồi dưỡng', cols: { TuNgay: 'Từ', DenNgay: 'Đến', DonVi: 'Cơ sở đào tạo', NoiDung: 'Chuyên ngành / Khóa học', GhiChu: 'Văn bằng / Chứng chỉ' } },
+        KhenThuong: { label: 'Khen thưởng', cols: { TuNgay: 'Ngày', NoiDung: 'Hình thức, nội dung', DonVi: 'Cấp quyết định', SoQD: 'Số QĐ' } },
+        KyLuat: { label: 'Kỷ luật', cols: { TuNgay: 'Ngày', NoiDung: 'Hình thức, lý do', DonVi: 'Cấp quyết định', SoQD: 'Số QĐ', DenNgay: 'Hết hiệu lực' } },
+        DanhGia: { label: 'Đánh giá, xếp loại hằng năm', cols: { NoiDung: 'Năm', DonVi: 'Xếp loại', GhiChu: 'Ghi chú' } },
+        GiaDinh: { label: 'Quan hệ gia đình', cols: { DonVi: 'Quan hệ', NoiDung: 'Họ và tên', GhiChu: 'Năm sinh, nghề nghiệp, nơi ở' } }
+    };
+
+    const DM = {
+        cdnn: { label: 'Chức danh nghề nghiệp', table: 'DM_ChucDanhNN', pk: 'MaCDNN', order: 'ThuTu', cols: [['MaCDNN', 'Mã'], ['TenCDNN', 'Tên chức danh'], ['MaSo', 'Mã số'], ['Nhom', 'Nhóm'], ['Hang', 'Hạng'], ['LoaiVC', 'Loại bảng lương'], ['ThuTu', 'TT', 'number']] },
+        luong: { label: 'Bảng hệ số lương', table: 'DM_BangLuong', pk: 'LoaiVC', order: 'LoaiVC', cols: [['LoaiVC', 'Mã loại'], ['TenLoai', 'Tên'], ['HeSoBac', 'Hệ số các bậc (cách nhau dấu phẩy)', 'arr'], ['SoNamNangBac', 'Số năm nâng bậc', 'number']] },
+        chucvu: { label: 'Chức vụ & PC chức vụ', table: 'DM_ChucVu', pk: 'MaChucVu', order: 'ThuTu', cols: [['MaChucVu', 'Mã'], ['TenChucVu', 'Tên chức vụ'], ['HS_DacBiet', 'Hạng ĐB', 'number'], ['HS_Hang1', 'Hạng I', 'number'], ['HS_Hang2', 'Hạng II', 'number'], ['HS_Hang3', 'Hạng III', 'number'], ['HS_Hang4', 'Hạng IV', 'number'], ['ThuTu', 'TT', 'number']] },
+        trinhdo: { label: 'Trình độ', table: 'DM_TrinhDo', pk: 'MaTrinhDo', order: 'ThuTu', cols: [['MaTrinhDo', 'Mã'], ['TenTrinhDo', 'Tên trình độ'], ['ThuTu', 'TT', 'number']] },
+        cfg: { label: 'Cấu hình chung' }
+    };
+
+    // ------------------------------------------------------------------ tải dữ liệu
+    async function loadAll() {
+        const q = (t, o) => _supabase.from(t).select('*').order(o);
+        const [nvRes, hs, cd, bl, cv, td, cf] = await Promise.all([
+            fetchAllSupabase('NhanVien'), fetchAllSupabase('HoSoNhanVien'), q('DM_ChucDanhNN', 'ThuTu'), q('DM_BangLuong', 'LoaiVC'),
+            q('DM_ChucVu', 'ThuTu'), q('DM_TrinhDo', 'ThuTu'), _supabase.from('CauHinhHeThong').select('*')
+        ]);
+        const err = [nvRes, hs, cd, bl, cv, td, cf].find(r => r && r.error);
+        if (err) throw err.error;
+        // Module tự tải ĐẦY ĐỦ bảng NhanVien (Admin khoa chỉ có bản rút gọn trong dữ liệu chung)
+        S.users = (nvRes.data || []).map(u => ({
+            ...u,
+            MaNV: String(u.MaNV ?? '').trim(),
+            MaKhoa: u.MaKhoa ? String(u.MaKhoa).trim() : '',
+            DanToc: u.dantoc ? String(u.dantoc).trim() : '',
+            NgayVaoLam: u.NgayVaoLam ? normalizeDateStr(u.NgayVaoLam) : '',
+            NgayNghi: u.NgayNghi ? normalizeDateStr(u.NgayNghi) : '',
+            ChungChiHS: u.ChungChiHS === true || String(u.ChungChiHS).toUpperCase() === 'TRUE'
+        })).filter(u => u.MaNV);
+        S.hoso = {}; (hs.data || []).forEach(r => { S.hoso[String(r.MaNV).trim()] = r; });
+        S.cdnn = cd.data || []; S.chucVu = cv.data || []; S.trinhDo = td.data || [];
+        S.bangLuong = {}; (bl.data || []).forEach(r => {
+            let a = r.HeSoBac; if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { a = []; } }
+            S.bangLuong[r.LoaiVC] = { ...r, HeSoBac: Array.isArray(a) ? a : [] };
+        });
+        (cf.data || []).forEach(r => { S.cfg[r.Khoa] = r.GiaTri; });
+    }
+
+    // ------------------------------------------------------------------ tính lương
+    function tinhLuong(hs) {
+        const lcs = +S.cfg.LuongCoSo || 0;
+        const hsl = +hs.HeSoLuong || 0;
+        const pccv = (hs.PC_ChucVu === null || hs.PC_ChucVu === undefined || hs.PC_ChucVu === '') ? pcChucVuAuto(hs.MaChucVu) : +hs.PC_ChucVu;
+        const vkHs = hsl * (+hs.PC_VuotKhung || 0) / 100;
+        const pt = (hs.PhanTramHuong === null || hs.PhanTramHuong === undefined || hs.PhanTramHuong === '') ? 100 : +hs.PhanTramHuong;
+        const bl = +hs.HeSoChenhLechBaoLuu || 0;
+        const r = {
+            pccv,
+            luong: hsl * lcs * pt / 100,
+            chucVu: pccv * lcs,
+            vuotKhung: vkHs * lcs,
+            baoLuu: bl * lcs,
+            uuDai: (hsl * pt / 100 + pccv + vkHs) * lcs * (+hs.PC_UuDaiNghe || 0) / 100,
+            trachNhiem: (+hs.PC_TrachNhiem || 0) * lcs,
+            docHai: (+hs.PC_DocHai || 0) * lcs,
+            khuVuc: (+hs.PC_KhuVuc || 0) * lcs,
+            khac: +hs.PC_Khac || 0
+        };
+        r.tong = r.luong + r.chucVu + r.vuotKhung + r.baoLuu + r.uuDai + r.trachNhiem + r.docHai + r.khuVuc + r.khac;
+        r.baoHiem = (r.luong + r.chucVu + r.vuotKhung + r.baoLuu) * 0.105; // BHXH 8% + BHYT 1,5% + BHTN 1%
+        r.thucLinh = r.tong - r.baoHiem;
+        return r;
+    }
+
+    // ------------------------------------------------------------------ nhắc hạn
+    function nhacHan(u, hs) {
+        if (u.NgayNghi) return {};
+        const huu = ngayNghiHuu(hs.NgaySinh, hs.GioiTinh);
+        const dH = huu ? Math.round((huu - todayMid()) / 86400000) : null;
+        const within = (d, n) => d !== null && d <= n;
+        return {
+            chuaCo: !S.hoso[u.MaNV],
+            nangLuong: within(daysTo(hs.NgayNangBacTiep), 60),
+            cchn: within(daysTo(hs.CCHN_NgayHetHan), 90),
+            hopDong: within(daysTo(hs.NgayHetHanHD), 60),
+            chucVu: within(daysTo(hs.NgayHetHanCV), 90),
+            huu: within(dH, 180)
+        };
+    }
+    const QUICK = [
+        ['chuaCo', 'Chưa nhập hồ sơ', 'file-question', 'slate'],
+        ['nangLuong', 'Nâng lương ≤ 60 ngày', 'trending-up', 'emerald'],
+        ['cchn', 'CCHN hết hạn ≤ 90 ngày', 'badge-alert', 'red'],
+        ['hopDong', 'Hết hạn HĐ ≤ 60 ngày', 'file-clock', 'orange'],
+        ['chucVu', 'Hết hạn bổ nhiệm ≤ 90 ngày', 'user-cog', 'purple'],
+        ['huu', 'Nghỉ hưu ≤ 6 tháng', 'armchair', 'blue']
+    ];
+
+    // ------------------------------------------------------------------ MÀN HÌNH DANH SÁCH
+    function renderShell() {
+        const v = $('view-hoso-nhanvien'); if (!v) return;
+        const khoaOpts = MOCK_DB.khoa.map(k => `<option value="${esc(k.MaKhoa)}">${esc(k.TenKhoa)}</option>`).join('');
+        const cdOpts = S.cdnn.map(c => `<option value="${esc(c.MaCDNN)}">${esc(c.TenCDNN)}</option>`).join('');
+        const cvOpts = S.chucVu.map(c => `<option value="${esc(c.MaChucVu)}">${esc(c.TenChucVu)}</option>`).join('');
+        v.innerHTML = `
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+            <div>
+                <h3 class="font-bold text-lg text-slate-800">Quản lý thông tin nhân viên</h3>
+                <p class="text-sm text-slate-500 mt-1">Hồ sơ đầy đủ, lương & phụ cấp, CCHN, tệp đính kèm. Lương cơ sở: <b>${money(+S.cfg.LuongCoSo)}</b> · BV hạng <b>${esc(S.cfg.HangBenhVien === 'DB' ? 'đặc biệt' : ['', 'I', 'II', 'III', 'IV'][+S.cfg.HangBenhVien] || S.cfg.HangBenhVien)}</b></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button onclick="HSNV.openDanhMuc()" class="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 flex items-center shadow-sm text-sm"><i data-lucide="settings-2" class="w-4 h-4 mr-2"></i> Danh mục & cấu hình</button>
+                <button onclick="HSNV.exportExcel()" class="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center shadow text-sm"><i data-lucide="file-spreadsheet" class="w-4 h-4 mr-2"></i> Xuất Excel</button>
+            </div>
+        </div>
+        <div id="hsnv-quick" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3"></div>
+        <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            <select id="hsnv-f-khoa" class="px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-medical-500"><option value="">Tất cả khoa/phòng</option>${khoaOpts}</select>
+            <select id="hsnv-f-cdnn" class="px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-medical-500"><option value="">Tất cả chức danh NN</option><option value="__none">(Chưa có chức danh)</option>${cdOpts}</select>
+            <select id="hsnv-f-cv" class="px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-medical-500"><option value="">Tất cả chức vụ</option>${cvOpts}</select>
+            <select id="hsnv-f-tt" class="px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-medical-500"><option value="dang">Đang làm việc</option><option value="nghi">Đã nghỉ</option><option value="">Tất cả</option></select>
+            <div class="relative"><input id="hsnv-f-q" type="text" placeholder="Tìm tên, mã NV, SĐT, CCCD, CCHN..." class="w-full px-3 py-2 pl-9 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-medical-500"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i></div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left min-w-[1000px]">
+                    <thead class="text-xs text-slate-600 bg-slate-50 uppercase border-b">
+                        <tr>
+                            <th class="px-3 py-3">Mã NV</th><th class="px-3 py-3">Họ tên</th><th class="px-3 py-3">Khoa / Phòng</th>
+                            <th class="px-3 py-3">Chức vụ</th><th class="px-3 py-3">Chức danh NN</th><th class="px-3 py-3 text-center">Bậc / HS</th>
+                            <th class="px-3 py-3">Bắt đầu làm việc</th><th class="px-3 py-3">CCHN</th><th class="px-3 py-3">Trạng thái</th><th class="px-3 py-3 text-right"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="hsnv-tbody"></tbody>
+                </table>
+            </div>
+            <div id="hsnv-count" class="px-4 py-2 text-xs text-slate-500 border-t bg-slate-50"></div>
+        </div>`;
+        ['hsnv-f-khoa', 'hsnv-f-cdnn', 'hsnv-f-cv', 'hsnv-f-tt'].forEach(id => $(id).addEventListener('change', renderList));
+        $('hsnv-f-q').addEventListener('input', renderList);
+        renderList();
+    }
+
+
+    // ---------- SẮP XẾP: Ban Giám đốc → các Phòng → các Khoa; trong mỗi đơn vị theo chức vụ ----------
+    const BGD_KEY = '__BGD';
+    // 0 = Ban Giám đốc, 1 = Phòng, 2 = Khoa, 3 = đơn vị khác (Tổ, Trạm...)
+    const loaiDonVi = ten => { const f = foldVN(ten).trim(); return /^ban giam doc/.test(f) ? 0 : /^phong/.test(f) ? 1 : /^khoa/.test(f) ? 2 : 3; };
+    const khoaChinh = u => (u.MaKhoa || '').split(',').map(x => x.trim()).filter(Boolean)[0] || '';
+    function donVi(u) {
+        const hs = S.hoso[u.MaNV] || {}, ma = khoaChinh(u);
+        const k = MOCK_DB.khoa.find(x => x.MaKhoa === ma);
+        const ten = k ? k.TenKhoa : '';
+        if (['GD', 'PGD'].includes(hs.MaChucVu) || ma === 'BGD' || (ten && loaiDonVi(ten) === 0)) return { key: BGD_KEY, ten: 'Ban Giám đốc', rank: [0, 0, ''] };
+        if (!k) return { key: ma || '__NONE', ten: ma ? ma : 'Chưa gán khoa / phòng', rank: [9, 0, foldVN(ma)] };
+        const tt = (k.ThuTu !== undefined && k.ThuTu !== null && k.ThuTu !== '' && !isNaN(+k.ThuTu)) ? +k.ThuTu : 9999;
+        return { key: ma, ten, rank: [loaiDonVi(ten), tt, foldVN(ten)] };
+    }
+    // Tên riêng đứng trước để sắp theo tên (Nguyễn Văn An → "an nguyen van")
+    const theoTen = n => { const p = foldVN(n || '').trim().split(/\s+/); const t = p.pop() || ''; return t + ' ' + p.join(' '); };
+    function sortKey(u) {
+        const hs = S.hoso[u.MaNV] || {}, dv = donVi(u);
+        const cv = findCV(hs.MaChucVu), cd = findCDNN(hs.MaCDNN);
+        const cvRank = cv && cv.MaChucVu !== 'KHONG' ? (cv.ThuTu !== null && cv.ThuTu !== undefined ? +cv.ThuTu : 50) : 99;
+        return [...dv.rank, cvRank, u.NgayNghi ? 1 : 0, cd ? (+cd.ThuTu || 0) : 9999, theoTen(u.HoTen), String(u.MaNV)];
+    }
+    function cmpKey(a, b) {
+        for (let i = 0; i < a.length; i++) {
+            if (a[i] === b[i]) continue;
+            if (typeof a[i] === 'number' && typeof b[i] === 'number') return a[i] - b[i];
+            return String(a[i]) < String(b[i]) ? -1 : 1;
+        }
+        return 0;
+    }
+    const sapXep = list => list.map(u => [sortKey(u), u]).sort((x, y) => cmpKey(x[0], y[0])).map(x => x[1]);
+
+    function filteredUsers(applyQuick = true) {
+        const fk = $('hsnv-f-khoa')?.value || '', fc = $('hsnv-f-cdnn')?.value || '', fv = $('hsnv-f-cv')?.value || '';
+        const ft = $('hsnv-f-tt')?.value ?? 'dang', kw = ($('hsnv-f-q')?.value || '').toLowerCase().trim();
+        return sapXep(S.users.filter(u => {
+            const hs = S.hoso[u.MaNV] || {};
+            if (fk && !(u.MaKhoa || '').split(',').map(s => s.trim()).includes(fk)) return false;
+            if (fc === '__none' ? !!hs.MaCDNN : (fc && hs.MaCDNN !== fc)) return false;
+            if (fv && hs.MaChucVu !== fv) return false;
+            if (ft === 'dang' && u.NgayNghi) return false;
+            if (ft === 'nghi' && !u.NgayNghi) return false;
+            if (applyQuick && S.quick && !nhacHan(u, hs)[S.quick]) return false;
+            if (!kw) return true;
+            return `${u.MaNV} ${u.HoTen} ${u.SDT || ''} ${u.CCCD || ''} ${u.CCHN || ''} ${u.BHXH || ''}`.toLowerCase().includes(kw);
+        }));
+    }
+
+    function renderQuick() {
+        const box = $('hsnv-quick'); if (!box) return;
+        const base = filteredUsers(false);
+        box.innerHTML = QUICK.map(([k, label, icon, color]) => {
+            const n = base.filter(u => nhacHan(u, S.hoso[u.MaNV] || {})[k]).length;
+            const on = S.quick === k;
+            return `<button onclick="HSNV.setQuick('${k}')" class="text-left bg-white p-3 rounded-xl border ${on ? 'border-' + color + '-500 ring-2 ring-' + color + '-200' : 'border-slate-200'} shadow-sm hover:bg-${color}-50 transition">
+                <div class="flex items-center text-xs text-slate-500"><i data-lucide="${icon}" class="w-4 h-4 mr-1 text-${color}-600"></i>${label}</div>
+                <div class="text-xl font-bold text-${color}-700 mt-1">${n}</div></button>`;
+        }).join('');
+    }
+
+    function renderList() {
+        const tb = $('hsnv-tbody'); if (!tb) return;
+        renderQuick();
+        const list = filteredUsers();
+        $('hsnv-count').textContent = `${list.length} nhân viên${S.quick ? ' · đang lọc theo cảnh báo (bấm lại thẻ để bỏ lọc)' : ''}`;
+        if (!list.length) { tb.innerHTML = `<tr><td colspan="10" class="p-6 text-center text-slate-500 italic">Không có nhân viên phù hợp.</td></tr>`; icons(); return; }
+        let lastDV = null;
+        const soNguoi = {}; list.forEach(u => { const k = donVi(u).key; soNguoi[k] = (soNguoi[k] || 0) + 1; });
+        tb.innerHTML = list.map(u => {
+            const hs = S.hoso[u.MaNV] || {};
+            const dv = donVi(u);
+            const head = dv.key === lastDV ? '' : `<tr class="bg-slate-100 border-b"><td colspan="10" class="px-3 py-1.5 text-xs font-bold text-slate-700 uppercase tracking-wide"><i data-lucide="${dv.key === BGD_KEY ? 'crown' : 'building-2'}" class="w-3.5 h-3.5 inline mr-1 -mt-0.5"></i>${esc(dv.ten)} <span class="font-normal normal-case text-slate-500">(${soNguoi[dv.key]} người)</span></td></tr>`;
+            lastDV = dv.key;
+            const cd = findCDNN(hs.MaCDNN), cv = findCV(hs.MaChucVu);
+            const dC = daysTo(hs.CCHN_NgayHetHan);
+            const cchnBadge = !u.CCHN ? '<span class="text-slate-400 text-xs">Chưa có</span>'
+                : `<div class="text-xs">${esc(u.CCHN)}</div>` + (dC === null ? '' : dC < 0 ? `<span class="text-[10px] bg-red-100 text-red-700 px-1.5 rounded">Hết hạn ${d2vn(hs.CCHN_NgayHetHan)}</span>`
+                    : dC <= 90 ? `<span class="text-[10px] bg-orange-100 text-orange-700 px-1.5 rounded">Còn ${dC} ngày</span>` : `<span class="text-[10px] text-slate-400">HH ${d2vn(hs.CCHN_NgayHetHan)}</span>`);
+            const tt = u.NgayNghi ? `<span class="text-[11px] bg-red-100 text-red-700 px-2 py-0.5 rounded">Nghỉ ${d2vn(u.NgayNghi)}</span>`
+                : `<span class="text-[11px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded">${esc(hs.TrangThaiCongTac || 'Đang làm việc')}</span>`;
+            return head + `<tr class="border-b hover:bg-slate-50 ${u.NgayNghi ? 'opacity-60' : ''}">
+                <td class="px-3 py-2 font-medium text-slate-700">${esc(u.MaNV)}</td>
+                <td class="px-3 py-2"><div class="font-medium">${esc(u.HoTen)}</div><div class="text-[11px] text-slate-500">${esc(hs.GioiTinh || '')}${hs.NgaySinh ? ' · ' + d2vn(hs.NgaySinh) : ''}${u.SDT ? ' · ' + esc(formatSDT(u.SDT)) : ''}</div></td>
+                <td class="px-3 py-2 text-xs max-w-[180px]">${esc(tenKhoa(u.MaKhoa))}</td>
+                <td class="px-3 py-2 text-xs">${cv && cv.MaChucVu !== 'KHONG' ? esc(cv.TenChucVu) : '<span class="text-slate-400">—</span>'}</td>
+                <td class="px-3 py-2 text-xs">${cd ? esc(cd.TenCDNN) + (cd.MaSo ? `<div class="text-[10px] text-slate-400">${esc(cd.MaSo)}</div>` : '') : '<span class="text-slate-400">Chưa có</span>'}</td>
+                <td class="px-3 py-2 text-center text-xs">${hs.BacLuong ? 'Bậc ' + hs.BacLuong : ''}${hs.HeSoLuong ? `<div class="font-bold text-slate-700">${(+hs.HeSoLuong).toFixed(2)}</div>` : ''}</td>
+                <td class="px-3 py-2 text-xs">${d2vn(u.NgayVaoLam) || '<span class="text-slate-400">—</span>'}</td>
+                <td class="px-3 py-2">${cchnBadge}</td>
+                <td class="px-3 py-2">${tt}</td>
+                <td class="px-3 py-2 text-right"><button onclick="HSNV.openProfile('${esc(u.MaNV)}')" class="px-3 py-1.5 bg-medical-50 text-medical-700 border border-medical-200 rounded-lg text-xs hover:bg-medical-100 whitespace-nowrap"><i data-lucide="folder-open" class="w-3.5 h-3.5 inline mr-1"></i>Hồ sơ</button></td>
+            </tr>`;
+        }).join('');
+        icons();
+    }
+
+    // ------------------------------------------------------------------ MODAL HỒ SƠ
+    function ensureModals() {
+        if ($('hsnv-modal')) return;
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `
+        <div id="hsnv-modal" class="hidden fixed inset-0 bg-slate-900/60 z-[85] flex items-center justify-center p-2 md:p-4 no-print">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-6xl modal-container overflow-hidden" style="height:92vh">
+                <div class="px-4 py-3 border-b bg-slate-50 flex items-center gap-3 shrink-0">
+                    <div id="hsnv-avatar" class="w-12 h-14 rounded bg-slate-200 border flex items-center justify-center text-slate-400 overflow-hidden shrink-0"><i data-lucide="user" class="w-6 h-6"></i></div>
+                    <div class="flex-1 min-w-0"><div id="hsnv-title" class="font-bold text-slate-800 truncate"></div><div id="hsnv-subtitle" class="text-xs text-slate-500 truncate"></div></div>
+                    <button onclick="HSNV.closeProfile()" class="text-slate-400 hover:text-slate-700 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+                <div id="hsnv-tabs" class="flex gap-1 px-3 pt-2 border-b overflow-x-auto no-scrollbar shrink-0"></div>
+                <div id="hsnv-body" class="modal-body-scroll bg-white"></div>
+                <div class="modal-footer-fixed flex flex-wrap justify-between items-center gap-2">
+                    <span id="hsnv-updated" class="text-xs text-slate-500"></span>
+                    <div class="flex gap-2">
+                        <button onclick="HSNV.closeProfile()" class="px-4 py-2 text-sm bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300">Đóng</button>
+                        <button id="hsnv-save" onclick="HSNV.saveProfile()" class="px-4 py-2 text-sm text-white bg-medical-600 rounded-lg hover:bg-medical-700 shadow flex items-center"><i data-lucide="save" class="w-4 h-4 mr-2"></i> Lưu hồ sơ</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="hsnv-dm-modal" class="hidden fixed inset-0 bg-slate-900/60 z-[85] flex items-center justify-center p-2 md:p-4 no-print">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-6xl modal-container overflow-hidden" style="height:90vh">
+                <div class="px-4 py-3 border-b bg-slate-50 flex justify-between items-center shrink-0">
+                    <h3 class="font-bold text-slate-800 flex items-center"><i data-lucide="settings-2" class="w-5 h-5 mr-2"></i> Danh mục & cấu hình hồ sơ nhân viên</h3>
+                    <button onclick="HSNV.closeDanhMuc()" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+                <div id="hsnv-dm-tabs" class="flex gap-1 px-3 pt-2 border-b overflow-x-auto no-scrollbar shrink-0"></div>
+                <div id="hsnv-dm-body" class="modal-body-scroll"></div>
+                <div class="modal-footer-fixed flex justify-between items-center gap-2">
+                    <span class="text-xs text-slate-500">Sửa trực tiếp trong bảng rồi bấm Lưu. Dòng bị xóa chỉ mất sau khi Lưu.</span>
+                    <div class="flex gap-2">
+                        <button onclick="HSNV.closeDanhMuc()" class="px-4 py-2 text-sm bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300">Đóng</button>
+                        <button onclick="HSNV.saveDanhMuc()" class="px-4 py-2 text-sm text-white bg-medical-600 rounded-lg hover:bg-medical-700 shadow flex items-center"><i data-lucide="save" class="w-4 h-4 mr-2"></i> Lưu</button>
+                    </div>
+                </div>
+            </div>
+        </div>`;
+        while (wrap.firstElementChild) document.body.appendChild(wrap.firstElementChild);
+    }
+
+    function tabBtn(i, active, fn) {
+        return `<button onclick="${fn}(${i})" data-tab="${i}" class="px-3 py-2 text-sm whitespace-nowrap rounded-t-lg border-b-2 ${active ? 'border-medical-600 text-medical-700 font-semibold bg-medical-50' : 'border-transparent text-slate-600 hover:bg-slate-50'}">${esc(i === 0 ? '' : TABS[i])}</button>`;
+    }
+
+    function inputHtml(f, val) {
+        const [, src, key, label, type, opts, wide] = f;
+        const id = `hsf-${key}`;
+        const cls = 'w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-medical-500';
+        const optList = (arr, sel) => `<option value="">-- Chọn --</option>` + arr.map(o => `<option value="${esc(o.v)}" ${String(o.v) === String(sel ?? '') ? 'selected' : ''}>${esc(o.t)}</option>`).join('');
+        let ctrl;
+        if (type === 'check') {
+            return `<label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer mt-5"><input type="checkbox" id="${id}" class="w-4 h-4" ${val === true || String(val).toUpperCase() === 'TRUE' ? 'checked' : ''}> ${esc(label)}</label>`;
+        } else if (type === 'select') {
+            ctrl = `<select id="${id}" class="${cls}">${optList(opts.map(o => ({ v: o, t: o })), val)}</select>`;
+        } else if (type === 'chucvu') {
+            ctrl = `<select id="${id}" class="${cls}">${optList(S.chucVu.map(c => ({ v: c.MaChucVu, t: c.TenChucVu })), val)}</select>`;
+        } else if (type === 'cdnn') {
+            const groups = {};
+            S.cdnn.forEach(c => { (groups[c.Nhom || 'Khác'] = groups[c.Nhom || 'Khác'] || []).push(c); });
+            ctrl = `<select id="${id}" class="${cls}"><option value="">-- Chọn --</option>` + Object.keys(groups).map(g => `<optgroup label="${esc(g)}">` +
+                groups[g].map(c => `<option value="${esc(c.MaCDNN)}" ${c.MaCDNN === val ? 'selected' : ''}>${esc(c.TenCDNN)}${c.MaSo ? ' · ' + esc(c.MaSo) : ''}</option>`).join('') + `</optgroup>`).join('') + `</select>`;
+        } else if (type === 'trinhdo') {
+            ctrl = `<select id="${id}" class="${cls}">${optList(S.trinhDo.map(c => ({ v: c.MaTrinhDo, t: c.TenTrinhDo })), val)}</select>`;
+        } else if (type === 'bank') {
+            const all = OPT.NganHang.flatMap(g => g[1]);
+            const known = !val || all.includes(val);
+            ctrl = `<select id="${id}" class="${cls}" onchange="document.getElementById('${id}-khac').classList.toggle('hidden', this.value !== '__khac')"><option value="">-- Chọn ngân hàng --</option>` +
+                OPT.NganHang.map(([g, list]) => `<optgroup label="${esc(g)}">` + list.map(b => `<option value="${esc(b)}" ${b === val ? 'selected' : ''}>${esc(b)}</option>`).join('') + `</optgroup>`).join('') +
+                `<option value="__khac" ${known ? '' : 'selected'}>Khác (gõ tên)…</option></select>` +
+                `<input type="text" id="${id}-khac" class="${cls} mt-2 ${known ? 'hidden' : ''}" placeholder="Tên ngân hàng" value="${known ? '' : esc(val)}">`;
+        } else if (type === 'dantoc') {
+            const ds = (MOCK_DB.danToc || []).map(d => d.ten_dan_toc).filter(Boolean);
+            if (val && !ds.includes(val)) ds.unshift(val);
+            ctrl = `<select id="${id}" class="${cls}">${optList(ds.map(d => ({ v: d, t: d })), val)}</select>`;
+        } else if (type === 'bac') {
+            ctrl = `<select id="${id}" class="${cls}" data-val="${esc(val ?? '')}"></select>`;
+        } else if (type === 'textarea') {
+            ctrl = `<textarea id="${id}" rows="2" class="${cls}">${esc(val ?? '')}</textarea>`;
+        } else if (type === 'date') {
+            ctrl = `<input type="date" id="${id}" class="${cls}" value="${esc(nd(val))}">`;
+        } else if (type === 'number') {
+            ctrl = `<input type="number" step="any" id="${id}" class="${cls}" value="${val === null || val === undefined ? '' : esc(val)}">`;
+        } else {
+            ctrl = `<input type="text" id="${id}" class="${cls}" value="${esc(val ?? '')}">`;
+        }
+        return `<div class="${wide ? 'md:col-span-2 lg:col-span-3' : ''}"><label for="${id}" class="block text-xs font-medium text-slate-600 mb-1">${esc(label)}${src === 'nv' ? ' <span class="text-[10px] text-blue-500" title="Dùng chung với Quản lý nhân sự">●</span>' : ''}</label>${ctrl}</div>`;
+    }
+
+    function fieldVal(u, hs, f) {
+        const [, src, key] = f;
+        if (src === 'nv') return key === 'dantoc' ? (u.DanToc || u.dantoc || '') : u[key];
+        if (key === 'QuocTich' && !hs.MaNV) return 'Việt Nam';
+        if (key === 'TrangThaiCongTac' && !hs.TrangThaiCongTac) return u.NgayNghi ? '' : 'Đang làm việc';
+        if (key === 'PhanTramHuong' && (hs.PhanTramHuong === null || hs.PhanTramHuong === undefined)) return 100;
+        return hs[key];
+    }
+
+    async function openProfile(maNV) {
+        if (!isAdmin()) return showToast(NO_PERM, 'error');
+        const u = S.users.find(x => String(x.MaNV) === String(maNV));
+        if (!u) return showToast('Không tìm thấy nhân viên!', 'error');
+        ensureModals();
+        S.current = String(maNV); S.qt = []; S.tep = []; S.tepFolders = []; S.tepTarget = ''; S.tepNewPrefix = ''; S.tepRename = ''; S.tepOpen = {};
+        const hs = S.hoso[S.current] || {};
+
+        $('hsnv-title').textContent = `${u.HoTen} · ${u.MaNV}`;
+        $('hsnv-subtitle').textContent = tenKhoa(u.MaKhoa) + (u.Role ? ` · Quyền: ${u.Role}` : '');
+        $('hsnv-updated').textContent = hs.NgayCapNhat ? `Cập nhật lần cuối: ${new Date(hs.NgayCapNhat).toLocaleString('vi-VN')}${hs.NguoiCapNhat ? ' bởi ' + hs.NguoiCapNhat : ''}` : (hs.MaNV ? '' : 'Chưa có hồ sơ - nhập và bấm Lưu để tạo mới.');
+        $('hsnv-avatar').innerHTML = '<i data-lucide="user" class="w-6 h-6"></i>';
+
+        let body = '';
+        for (let t = 1; t <= 4; t++) {
+            let html = '', grid = [];
+            F.filter(f => f[0] === t).forEach(f => {
+                if (f[1] === 'h') {
+                    if (grid.length) html += `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mb-5">${grid.join('')}</div>`;
+                    grid = []; html += `<h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 pb-1 border-b">${esc(f[3])}</h4>`;
+                } else grid.push(inputHtml(f, fieldVal(u, hs, f)));
+            });
+            if (grid.length) html += `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mb-5">${grid.join('')}</div>`;
+            if (t === 3) html = scanBoxHtml() + html;
+            if (t === 2) html = `<div class="mb-4 p-3 bg-blue-50 border border-blue-100 rounded-lg text-sm text-blue-800"><b>Khoa / Phòng:</b> ${esc(tenKhoa(u.MaKhoa)) || 'Chưa gán'} <span class="text-xs text-blue-600">(đổi khoa tại Quản lý Nhân sự → Chuyển Khoa)</span></div>` + html;
+            if (t === 4) html += `<div class="flex flex-wrap gap-2 mb-3"><button type="button" onclick="HSNV.suggestNangBac()" class="px-3 py-1.5 text-xs bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200"><i data-lucide="calendar-plus" class="w-3.5 h-3.5 inline mr-1"></i>Tính ngày nâng bậc kế tiếp</button></div>
+                <div id="hsnv-calc" class="bg-slate-50 border border-slate-200 rounded-xl p-4"></div>
+                <p class="text-xs text-slate-500 mt-2">Phụ cấp trực, phẫu thuật - thủ thuật tính theo ca thực tế (lấy từ lịch trực / phiếu bồi dưỡng trực), không lưu cố định trong hồ sơ. Bảo hiểm tính 10,5% (BHXH 8%, BHYT 1,5%, BHTN 1%).</p>`;
+            body += `<div data-pane="${t}" class="${t === 1 ? '' : 'hidden'}">${html}</div>`;
+        }
+        body += `<div data-pane="5" class="hidden"><div id="hsnv-qt"></div></div><div data-pane="6" class="hidden"><div id="hsnv-tep"></div></div>`;
+        $('hsnv-body').innerHTML = body;
+        $('hsnv-tabs').innerHTML = [1, 2, 3, 4, 5, 6].map(i => tabBtn(i, i === 1, 'HSNV.showTab')).join('');
+
+        fillBac(true);
+        $('hsf-MaCDNN').addEventListener('change', () => { fillBac(false); calcBox(); });
+        $('hsf-BacLuong').addEventListener('change', () => { const v = $('hsf-BacLuong').value; if (v) $('hsf-HeSoLuong').value = heSoBac($('hsf-MaCDNN').value)[+v - 1] ?? ''; calcBox(); });
+        $('hsf-MaChucVu').addEventListener('change', calcBox);
+        document.querySelector('[data-pane="4"]').addEventListener('input', calcBox);
+        calcBox();
+        $('hsnv-modal').classList.remove('hidden');
+        icons();
+        loadSub();
+    }
+
+    function fillBac(keepSaved) {
+        const sel = $('hsf-BacLuong'); if (!sel) return;
+        const arr = heSoBac($('hsf-MaCDNN').value);
+        const cur = keepSaved ? sel.dataset.val : sel.value;
+        if (!arr.length) { sel.innerHTML = `<option value="${esc(cur || '')}">${cur ? 'Bậc ' + esc(cur) : 'Nhập tay hệ số'}</option>`; return; }
+        sel.innerHTML = `<option value="">-- Chọn bậc --</option>` + arr.map((h, i) => `<option value="${i + 1}" ${String(i + 1) === String(cur) ? 'selected' : ''}>Bậc ${i + 1} · ${(+h).toFixed(2)}</option>`).join('');
+        if (!keepSaved && sel.value) $('hsf-HeSoLuong').value = arr[+sel.value - 1];
+    }
+
+    function showTab(i) {
+        document.querySelectorAll('#hsnv-body [data-pane]').forEach(p => p.classList.toggle('hidden', +p.dataset.pane !== i));
+        $('hsnv-tabs').innerHTML = [1, 2, 3, 4, 5, 6].map(t => tabBtn(t, t === i, 'HSNV.showTab')).join('');
+        $('hsnv-save').classList.toggle('hidden', i >= 5);
+        if (i === 5) renderQT(); if (i === 6) renderTep();
+    }
+
+    function collect() {
+        const nv = {}, hs = {};
+        FIELDS.forEach(f => {
+            const [, src, key, , type] = f; const el = $(`hsf-${key}`); if (!el) return;
+            let v;
+            if (type === 'check') v = el.checked;
+            else if (type === 'bank') v = el.value === '__khac' ? ($(`hsf-${key}-khac`)?.value || '').trim() : el.value;
+            else if (type === 'number' || type === 'bac') v = num(el.value);
+            else v = el.value.trim();
+            if (src === 'nv') nv[key] = (v === null ? '' : v);
+            else hs[key] = (v === '' ? null : v);
+        });
+        if (hs.PC_UuDaiNghe !== null && hs.PC_UuDaiNghe !== undefined) hs.PC_UuDaiNghe = num(hs.PC_UuDaiNghe);
+        if (hs.NamTotNghiep !== null && hs.NamTotNghiep !== undefined) hs.NamTotNghiep = Math.round(hs.NamTotNghiep);
+        if (hs.BacLuong !== null && hs.BacLuong !== undefined) hs.BacLuong = Math.round(hs.BacLuong);
+        return { nv, hs };
+    }
+
+    function calcBox() {
+        const box = $('hsnv-calc'); if (!box) return;
+        const { hs } = collect();
+        const r = tinhLuong(hs);
+        const pcEl = $('hsf-PC_ChucVu'); if (pcEl) pcEl.placeholder = `Tự động: ${pcChucVuAuto(hs.MaChucVu)}`;
+        const row = (l, v, cls = '') => `<div class="flex justify-between py-1 border-b border-slate-200 text-sm ${cls}"><span>${l}</span><span class="font-medium">${v}</span></div>`;
+        box.innerHTML = `<div class="font-bold text-slate-700 mb-2 flex items-center"><i data-lucide="calculator" class="w-4 h-4 mr-2"></i>Lương tháng ước tính (lương cơ sở ${money(+S.cfg.LuongCoSo)})</div>` +
+            row(`Lương theo hệ số (${(+hs.HeSoLuong || 0).toFixed(2)}${(+hs.PhanTramHuong || 100) !== 100 ? ' × ' + hs.PhanTramHuong + '%' : ''})`, money(r.luong)) +
+            row(`PC chức vụ (${r.pccv})`, money(r.chucVu)) + row('Thâm niên vượt khung', money(r.vuotKhung)) +
+            row('Chênh lệch bảo lưu', money(r.baoLuu)) + row(`Ưu đãi nghề (${+hs.PC_UuDaiNghe || 0}%)`, money(r.uuDai)) +
+            row('Trách nhiệm + độc hại + khu vực', money(r.trachNhiem + r.docHai + r.khuVuc)) + row('Phụ cấp khác', money(r.khac)) +
+            row('Tổng thu nhập', money(r.tong), 'font-bold') +
+            row('Trừ BHXH, BHYT, BHTN (10,5%)', '− ' + money(r.baoHiem), 'text-red-600') +
+            `<div class="flex justify-between pt-2 text-base font-bold text-medical-700"><span>Thực lĩnh ước tính</span><span>${money(r.thucLinh)}</span></div>`;
+        icons();
+    }
+
+    function suggestNangBac() {
+        const ngay = $('hsf-NgayHuongBac').value;
+        if (!ngay) return showToast('Nhập "Ngày hưởng bậc hiện tại" trước.', 'warning');
+        const c = findCDNN($('hsf-MaCDNN').value);
+        const bl = c && S.bangLuong[c.LoaiVC];
+        const nam = bl ? (+bl.SoNamNangBac || 0) : 3;
+        if (!nam) return showToast('Loại lương thỏa thuận - không tự tính nâng bậc.', 'warning');
+        const arr = heSoBac($('hsf-MaCDNN').value), bac = +$('hsf-BacLuong').value || 0;
+        if (arr.length && bac >= arr.length) return showToast('Đã ở bậc cuối - xét phụ cấp thâm niên vượt khung (5% sau 3 năm, mỗi năm thêm 1%).', 'warning');
+        const d = new Date(ngay + 'T12:00:00'); d.setFullYear(d.getFullYear() + nam);
+        $('hsf-NgayNangBacTiep').value = dateToStr(d);
+        showToast(`Đã tính: ${nam} năm sau ngày hưởng bậc (chưa trừ thời gian không được tính).`, 'success');
+    }
+
+    async function saveProfile() {
+        const m = S.current; if (!m || !isAdmin()) return;
+        const { nv, hs } = collect();
+        if (!nv.HoTen) return showToast('Họ và tên không được để trống!', 'error');
+        if (nv.CCCD && !/^\d{12}$/.test(nv.CCCD)) return showToast('Số CCCD phải gồm đúng 12 chữ số!', 'error');
+        const others = S.users.filter(u => String(u.MaNV) !== m);
+        const dup = [];
+        if (nv.CCCD && others.some(u => String(u.CCCD || '').trim() === nv.CCCD)) dup.push('Số CCCD');
+        if (nv.CCHN && others.some(u => String(u.CCHN || '').trim() === nv.CCHN)) dup.push('Số CCHN');
+        if (nv.SDT && others.some(u => String(u.SDT || '').trim() === nv.SDT)) dup.push('Số điện thoại');
+        if (dup.length) return showToast(`Trùng với nhân viên khác: ${dup.join(', ')}`, 'error');
+
+        showGlobalLoading();
+        try {
+            const { error: e1 } = await _supabase.from('NhanVien').update(nv).eq('MaNV', m);
+            if (e1) throw e1;
+            const row = { MaNV: m, ...hs, NgayCapNhat: new Date().toISOString(), NguoiCapNhat: currentUser.HoTen };
+            const { error: e2 } = await _supabase.from('HoSoNhanVien').upsert(row, { onConflict: 'MaNV' });
+            if (e2) throw e2;
+            S.hoso[m] = row;
+            [S.users, MOCK_DB.users].forEach(list => {
+                const u = list.find(x => String(x.MaNV) === m);
+                if (u) { Object.assign(u, nv); u.DanToc = nv.dantoc; }
+            });
+            try { await logActivity('Cập nhật hồ sơ nhân viên', `Mã: ${m}`); } catch (e) { }
+            $('hsnv-updated').textContent = `Cập nhật lần cuối: ${new Date().toLocaleString('vi-VN')} bởi ${currentUser.HoTen}`;
+            $('hsnv-title').textContent = `${nv.HoTen} · ${m}`;
+            showToast('Đã lưu hồ sơ nhân viên.');
+            renderList();
+        } catch (err) {
+            console.error('Lỗi lưu hồ sơ:', err);
+            showToast('Không lưu được hồ sơ: ' + (err.message || err), 'error');
+        } finally { hideGlobalLoading(); }
+    }
+
+    function closeProfile() { $('hsnv-modal')?.classList.add('hidden'); S.current = null; }
+
+    // ------------------------------------------------------------------ quá trình + tệp
+    async function loadSub() {
+        const m = S.current;
+        const [qt, tep] = await Promise.all([
+            _supabase.from('HoSo_QuaTrinh').select('*').eq('MaNV', m).order('TuNgay', { ascending: false, nullsFirst: false }),
+            _supabase.from('HoSo_TepDinhKem').select('*').eq('MaNV', m).order('NgayTai', { ascending: false })
+        ]);
+        if (m !== S.current) return;
+        if (qt.error || tep.error) { console.error(qt.error || tep.error); showToast('Không tải được quá trình / tệp đính kèm.', 'error'); }
+        S.qt = qt.data || []; S.tep = tep.data || [];
+        const anh = S.tep.find(t => t.LoaiTep === 'Ảnh thẻ 3x4' && /^image\//.test(t.MimeType || ''));
+        if (anh) {
+            const { data } = await _supabase.storage.from(BUCKET).createSignedUrl(anh.DuongDan, 3600);
+            if (data && data.signedUrl && m === S.current) $('hsnv-avatar').innerHTML = `<img src="${esc(data.signedUrl)}" class="w-full h-full object-cover" alt="Ảnh thẻ">`;
+        }
+        const p5 = document.querySelector('[data-pane="5"]'), p6 = document.querySelector('[data-pane="6"]');
+        if (p5 && !p5.classList.contains('hidden')) renderQT();
+        if (p6 && !p6.classList.contains('hidden')) renderTep();
+    }
+
+    function renderQT() {
+        const box = $('hsnv-qt'); if (!box) return;
+        const def = QT[S.qtLoai]; const cols = Object.entries(def.cols);
+        const rows = S.qt.filter(r => r.Loai === S.qtLoai);
+        const inType = k => (k === 'TuNgay' || k === 'DenNgay') ? 'date' : (k === 'HeSo' ? 'number' : 'text');
+        const fmt = (k, v) => (k === 'TuNgay' || k === 'DenNgay') ? d2vn(v) : esc(v ?? '');
+        box.innerHTML = `
+            <div class="flex flex-wrap gap-2 mb-3">${Object.entries(QT).map(([k, d]) => `<button onclick="HSNV.setQT('${k}')" class="px-3 py-1.5 text-xs rounded-full border ${k === S.qtLoai ? 'bg-medical-600 text-white border-medical-600' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}">${esc(d.label)} (${S.qt.filter(r => r.Loai === k).length})</button>`).join('')}</div>
+            <div class="overflow-x-auto border rounded-lg">
+            <table class="w-full text-sm"><thead class="bg-slate-50 text-xs text-slate-600"><tr>${cols.map(([, l]) => `<th class="px-3 py-2 text-left">${esc(l)}</th>`).join('')}<th class="w-10"></th></tr></thead>
+            <tbody>${rows.map(r => `<tr class="border-t">${cols.map(([k]) => `<td class="px-3 py-2">${fmt(k, r[k])}</td>`).join('')}<td class="px-2"><button onclick="HSNV.delQT(${+r.Id})" class="text-red-400 hover:text-red-600" title="Xóa"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td></tr>`).join('') || `<tr><td colspan="${cols.length + 1}" class="px-3 py-4 text-center text-slate-400 italic">Chưa có dữ liệu</td></tr>`}
+            <tr class="border-t bg-medical-50/40">${cols.map(([k, l]) => `<td class="px-2 py-2"><input id="qt-new-${k}" type="${inType(k)}" ${k === 'HeSo' ? 'step="any"' : ''} placeholder="${esc(l)}" class="w-full px-2 py-1.5 border border-slate-300 rounded text-sm outline-none focus:ring-2 focus:ring-medical-500"></td>`).join('')}
+            <td class="px-2"><button onclick="HSNV.addQT()" class="text-medical-600 hover:text-medical-800" title="Thêm"><i data-lucide="plus-circle" class="w-5 h-5"></i></button></td></tr>
+            </tbody></table></div>
+            <p class="text-xs text-slate-500 mt-2">Nhập ở dòng cuối rồi bấm dấu + để thêm. Mỗi dòng được lưu ngay lên máy chủ.</p>`;
+        icons();
+    }
+
+    async function addQT() {
+        const def = QT[S.qtLoai]; const row = { MaNV: S.current, Loai: S.qtLoai };
+        let has = false;
+        Object.keys(def.cols).forEach(k => { const v = ($(`qt-new-${k}`)?.value || '').trim(); row[k] = v === '' ? null : (k === 'HeSo' ? num(v) : v); if (v) has = true; });
+        if (!has) return showToast('Nhập ít nhất một ô trước khi thêm.', 'warning');
+        const { data, error } = await _supabase.from('HoSo_QuaTrinh').insert(row).select();
+        if (error) { console.error(error); return showToast('Không thêm được: ' + error.message, 'error'); }
+        S.qt.unshift(...(data || [row])); renderQT(); showToast('Đã thêm.');
+    }
+
+    function delQT(id) {
+        showConfirmModal('Xóa dòng', 'Xóa dòng quá trình này?', async () => {
+            const { error } = await _supabase.from('HoSo_QuaTrinh').delete().eq('Id', id);
+            if (error) return showToast('Không xóa được: ' + error.message, 'error');
+            S.qt = S.qt.filter(r => +r.Id !== +id); renderQT();
+        });
+    }
+
+    // ---------- CÂY THƯ MỤC TỆP ĐÍNH KÈM ----------
+    // Thư mục của tệp lưu ở cột LoaiTep, dạng "Quyết định/Bổ nhiệm" (dấu / tạo thư mục con)
+    const cleanFolder = p => String(p || '').split('/').map(x => x.replace(/[\\<>:"|?*]+/g, '').trim()).filter(Boolean).join('/').slice(0, 200);
+    const folderOf = t => cleanFolder(t.LoaiTep) || 'Chưa phân loại';
+    function allFolders() {
+        const set = new Set(OPT.LoaiTep.filter(o => o !== 'Khác'));
+        S.tep.forEach(t => {
+            const parts = folderOf(t).split('/');
+            parts.forEach((_, i) => set.add(parts.slice(0, i + 1).join('/')));
+        });
+        (S.tepFolders || []).forEach(f => set.add(f));
+        return [...set].sort((a, b) => a.localeCompare(b, 'vi'));
+    }
+    function buildTree() {
+        const root = { name: '', path: '', kids: {}, files: [] };
+        const ensure = path => {
+            let node = root;
+            path.split('/').forEach((seg, i, arr) => {
+                const p = arr.slice(0, i + 1).join('/');
+                node = node.kids[seg] = node.kids[seg] || { name: seg, path: p, kids: {}, files: [] };
+            });
+            return node;
+        };
+        (S.tepFolders || []).forEach(ensure);
+        S.tep.forEach(t => ensure(folderOf(t)).files.push(t));
+        return root;
+    }
+    const countFiles = n => n.files.length + Object.values(n.kids).reduce((s, k) => s + countFiles(k), 0);
+    const jsq = v => esc(JSON.stringify(String(v)));   // chuỗi an toàn để đặt trong onclick="..."
+
+    function renderTep() {
+        const box = $('hsnv-tep'); if (!box) return;
+        S.tepOpen = S.tepOpen || {};
+        const size = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.ceil((b || 0) / 1024) + ' KB';
+        const ic = t => /pdf/.test(t || '') ? 'file-text text-red-500' : /word|msword/.test(t || '') ? 'file-type-2 text-blue-600' : /sheet|excel/.test(t || '') ? 'file-spreadsheet text-emerald-600' : /image/.test(t || '') ? 'image text-purple-500' : 'file text-slate-500';
+        const folders = allFolders();
+        const target = S.tepTarget && folders.includes(S.tepTarget) ? S.tepTarget : 'Bằng cấp';
+        const btn = 'p-1 rounded border border-transparent hover:border-slate-300 hover:bg-white text-slate-500';
+
+        const fileRow = (t, depth) => `
+            <div class="group flex items-center gap-2 py-1.5 pr-2 hover:bg-slate-50 rounded" style="padding-left:${depth * 18 + 26}px">
+                <i data-lucide="${ic(t.MimeType).split(' ')[0]}" class="w-5 h-5 shrink-0 ${ic(t.MimeType).split(' ').slice(1).join(' ')}"></i>
+                <div class="flex-1 min-w-0"><div class="text-sm truncate cursor-pointer hover:text-medical-700" onclick="HSNV.viewTep(${+t.Id}, false)" title="Bấm để xem">${esc(t.TenTep)}</div>
+                <div class="text-[11px] text-slate-500 truncate">${size(t.KichThuoc)} · ${t.NgayTai ? new Date(t.NgayTai).toLocaleString('vi-VN') : ''}${t.NguoiTai ? ' · ' + esc(t.NguoiTai) : ''}${t.GhiChu ? ' · ' + esc(t.GhiChu) : ''}</div></div>
+                <span id="tep-move-${+t.Id}" class="hidden items-center gap-1">
+                    <select class="px-2 py-1 border border-slate-300 rounded text-xs max-w-[200px]">${folders.map(f => `<option ${f === folderOf(t) ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>
+                    <button onclick="HSNV.moveTep(${+t.Id})" class="px-2 py-1 text-xs bg-medical-600 text-white rounded">Chuyển</button>
+                </span>
+                <button onclick="HSNV.toggleMove(${+t.Id})" class="${btn}" title="Chuyển sang thư mục khác"><i data-lucide="folder-input" class="w-4 h-4"></i></button>
+                <button onclick="HSNV.viewTep(${+t.Id}, true)" class="${btn}" title="Tải về"><i data-lucide="download" class="w-4 h-4"></i></button>
+                <button onclick="HSNV.delTep(${+t.Id})" class="${btn} text-red-500" title="Xóa"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+            </div>`;
+
+        const folderNode = (n, depth) => {
+            const open = S.tepOpen[n.path] !== false;
+            const kids = Object.values(n.kids).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+            const cnt = countFiles(n);
+            const editing = S.tepRename === n.path;
+            return `
+            <div>
+                <div class="flex items-center gap-1 py-1.5 pr-2 rounded hover:bg-amber-50 ${n.path === target ? 'bg-amber-50 ring-1 ring-amber-200' : ''}" style="padding-left:${depth * 18}px">
+                    <button onclick="HSNV.toggleFolder(${jsq(n.path)})" class="p-0.5 text-slate-500"><i data-lucide="${open ? 'chevron-down' : 'chevron-right'}" class="w-4 h-4"></i></button>
+                    <i data-lucide="${open ? 'folder-open' : 'folder'}" class="w-5 h-5 text-amber-500 shrink-0"></i>
+                    ${editing
+                    ? `<input id="tep-rename-input" value="${esc(n.name)}" class="px-2 py-0.5 border border-medical-500 rounded text-sm flex-1 min-w-0" onkeydown="if(event.key==='Enter')HSNV.renameFolder(${jsq(n.path)})">
+                           <button onclick="HSNV.renameFolder(${jsq(n.path)})" class="px-2 py-0.5 text-xs bg-medical-600 text-white rounded">Lưu</button>
+                           <button onclick="HSNV.startRename('')" class="px-2 py-0.5 text-xs bg-slate-200 rounded">Hủy</button>`
+                    : `<span class="text-sm font-medium text-slate-700 flex-1 min-w-0 truncate cursor-pointer" onclick="HSNV.toggleFolder(${jsq(n.path)})">${esc(n.name)} <span class="text-xs text-slate-400 font-normal">(${cnt})</span></span>
+                           <button onclick="HSNV.pickFolder(${jsq(n.path)})" class="${btn}" title="Tải tệp vào thư mục này"><i data-lucide="upload" class="w-4 h-4"></i></button>
+                           <button onclick="HSNV.newSubFolder(${jsq(n.path)})" class="${btn}" title="Tạo thư mục con"><i data-lucide="folder-plus" class="w-4 h-4"></i></button>
+                           ${cnt ? `<button onclick="HSNV.startRename(${jsq(n.path)})" class="${btn}" title="Đổi tên thư mục"><i data-lucide="pencil" class="w-4 h-4"></i></button>` : ''}`}
+                </div>
+                ${open ? kids.map(k => folderNode(k, depth + 1)).join('') + n.files.map(t => fileRow(t, depth)).join('') : ''}
+            </div>`;
+        };
+
+        const tree = buildTree();
+        const tops = Object.values(tree.kids).sort((a, b) => countFiles(b) - countFiles(a) || a.name.localeCompare(b.name, 'vi'));
+        box.innerHTML = `
+            <div class="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4 mb-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+                <div><label class="block text-xs font-medium text-slate-600 mb-1">Thư mục lưu</label>
+                    <select id="tep-loai" onchange="HSNV.onFolderSelect()" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                        ${folders.map(f => `<option value="${esc(f)}" ${f === target ? 'selected' : ''}>${esc(f.split('/').join(' › '))}</option>`).join('')}
+                        <option value="__new">Khác (tạo thư mục mới)…</option>
+                    </select>
+                    <input id="tep-newfolder" type="text" placeholder="Tên thư mục, VD: Quyết định/Nâng lương" class="hidden w-full mt-2 px-3 py-2 border border-medical-500 rounded-lg text-sm">
+                </div>
+                <div class="md:col-span-2"><label class="block text-xs font-medium text-slate-600 mb-1">Chọn tệp (PDF, Word, Excel, JPG, PNG · tối đa ${MAX_FILE_MB} MB/tệp · chọn được nhiều)</label><input id="tep-file" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" class="w-full text-sm file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-medical-600 file:text-white"></div>
+                <div><label class="block text-xs font-medium text-slate-600 mb-1">Ghi chú</label><input id="tep-ghichu" type="text" placeholder="QĐ số 12/QĐ-BV ngày..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></div>
+                <div class="md:col-span-4 flex flex-wrap justify-between items-center gap-2">
+                    <span class="text-xs text-slate-500">Dùng dấu <b>/</b> để tạo thư mục con, ví dụ <b>Quyết định/Bổ nhiệm</b>.</span>
+                    <button onclick="HSNV.uploadTep()" class="px-4 py-2 bg-medical-600 text-white rounded-lg text-sm hover:bg-medical-700 shadow flex items-center"><i data-lucide="upload-cloud" class="w-4 h-4 mr-2"></i> Tải lên máy chủ</button>
+                </div>
+            </div>
+            <div class="flex items-center justify-between mb-2">
+                <div class="text-sm font-bold text-slate-700 flex items-center"><i data-lucide="folder-tree" class="w-4 h-4 mr-2"></i>Hồ sơ đính kèm (${S.tep.length} tệp)</div>
+                <div class="flex gap-2 text-xs"><button onclick="HSNV.expandAll(true)" class="text-medical-700 hover:underline">Mở tất cả</button><span class="text-slate-300">|</span><button onclick="HSNV.expandAll(false)" class="text-medical-700 hover:underline">Thu gọn</button></div>
+            </div>
+            <div class="border rounded-lg p-2 bg-white">${tops.length ? tops.map(n => folderNode(n, 0)).join('') : '<div class="p-6 text-center text-slate-400 italic text-sm">Chưa có tệp đính kèm.</div>'}</div>
+            <p class="text-xs text-slate-500 mt-2">Bấm tên tệp để xem. File Word/Excel trình duyệt không xem trực tiếp được nên sẽ tải về để mở bằng Office. Thư mục mới tạo mà chưa có tệp sẽ mất khi đóng hồ sơ.</p>`;
+        if (S.tepTarget === '__new') { $('tep-loai').value = '__new'; onFolderSelect(); if (S.tepNewPrefix) $('tep-newfolder').value = S.tepNewPrefix; $('tep-newfolder').focus(); }
+        if (S.tepRename) { const i = $('tep-rename-input'); if (i) { i.focus(); i.select(); } }
+        icons();
+    }
+
+    function onFolderSelect() {
+        const isNew = $('tep-loai').value === '__new';
+        $('tep-newfolder').classList.toggle('hidden', !isNew);
+        if (isNew) $('tep-newfolder').focus();
+    }
+    function pickFolder(path) { S.tepTarget = path; S.tepNewPrefix = ''; renderTep(); $('tep-file')?.click(); }
+    function newSubFolder(path) { S.tepTarget = '__new'; S.tepNewPrefix = path + '/'; S.tepOpen[path] = true; renderTep(); }
+    function toggleFolder(path) { S.tepOpen[path] = S.tepOpen[path] === false; renderTep(); }
+    function expandAll(open) { allFolders().forEach(f => { S.tepOpen[f] = open; }); renderTep(); }
+    function toggleMove(id) { const el = $(`tep-move-${id}`); if (el) { el.classList.toggle('hidden'); el.classList.toggle('flex'); } }
+    function startRename(path) { S.tepRename = path; renderTep(); }
+
+    async function moveTep(id) {
+        const t = S.tep.find(x => +x.Id === +id); if (!t) return;
+        const sel = document.querySelector(`#tep-move-${id} select`); const to = cleanFolder(sel && sel.value);
+        if (!to || to === folderOf(t)) return toggleMove(id);
+        const { error } = await _supabase.from('HoSo_TepDinhKem').update({ LoaiTep: to }).eq('Id', id);
+        if (error) return showToast('Không chuyển được: ' + error.message, 'error');
+        t.LoaiTep = to; S.tepOpen[to] = true; renderTep(); showToast(`Đã chuyển vào "${to}".`);
+        if (to === 'Ảnh thẻ 3x4' || folderOf(t) === 'Ảnh thẻ 3x4') loadSub();
+    }
+
+    async function renameFolder(oldPath) {
+        const name = cleanFolder(($('tep-rename-input')?.value || '').replace(/\//g, ' '));
+        if (!name) return showToast('Tên thư mục không được để trống.', 'warning');
+        const parent = oldPath.includes('/') ? oldPath.slice(0, oldPath.lastIndexOf('/')) : '';
+        const newPath = parent ? parent + '/' + name : name;
+        if (newPath === oldPath) { S.tepRename = ''; return renderTep(); }
+        const affected = S.tep.filter(t => folderOf(t) === oldPath || folderOf(t).startsWith(oldPath + '/'));
+        showGlobalLoading();
+        try {
+            for (const t of affected) {
+                const np = newPath + folderOf(t).slice(oldPath.length);
+                const { error } = await _supabase.from('HoSo_TepDinhKem').update({ LoaiTep: np }).eq('Id', t.Id);
+                if (error) throw error;
+                t.LoaiTep = np;
+            }
+            S.tepFolders = (S.tepFolders || []).map(f => (f === oldPath || f.startsWith(oldPath + '/')) ? newPath + f.slice(oldPath.length) : f);
+            S.tepRename = ''; S.tepOpen[newPath] = true;
+            showToast(`Đã đổi tên thư mục thành "${name}".`);
+        } catch (err) { showToast('Không đổi tên được: ' + (err.message || err), 'error'); }
+        finally { hideGlobalLoading(); renderTep(); }
+    }
+
+    // Tải danh sách tệp vào một thư mục; trả về số tệp đã tải
+    async function uploadCore(files, loai, ghiChu) {
+        const m = S.current, folderKey = loai.split('/').map(safeName).join('/');
+        showGlobalLoading();
+        let ok = 0;
+        try {
+            for (const f of files) {
+                const ext = (f.name.split('.').pop() || '').toLowerCase();
+                const type = f.type || MIME_BY_EXT[ext] || 'application/octet-stream';
+                const path = `${safeName(m)}/${folderKey}/${Date.now()}_${safeName(f.name)}`;
+                const up = await _supabase.storage.from(BUCKET).upload(path, f, { contentType: type, upsert: false });
+                if (up.error) throw new Error(`${f.name}: ${up.error.message}`);
+                const row = { MaNV: m, LoaiTep: loai, TenTep: f.name, DuongDan: path, KichThuoc: f.size, MimeType: type, GhiChu: ghiChu || null, NguoiTai: currentUser.HoTen };
+                const { data, error } = await _supabase.from('HoSo_TepDinhKem').insert(row).select();
+                if (error) { await _supabase.storage.from(BUCKET).remove([path]); throw error; }
+                S.tep.unshift(...(data || [row])); ok++;
+            }
+            S.tepTarget = loai; S.tepNewPrefix = '';
+            loai.split('/').forEach((_, i, a) => { S.tepOpen[a.slice(0, i + 1).join('/')] = true; });
+            try { await logActivity('Tải tệp hồ sơ nhân viên', `Mã: ${m}, ${ok} tệp, thư mục ${loai}`); } catch (e) { }
+        } catch (err) {
+            console.error(err);
+            showToast('Lỗi tải tệp: ' + (err.message || err) + (ok ? ` (đã tải ${ok} tệp)` : ''), 'error');
+        } finally {
+            hideGlobalLoading(); renderTep();
+            if (ok && loai === 'Ảnh thẻ 3x4') loadSub();
+        }
+        return ok;
+    }
+
+    async function uploadTep() {
+        const files = Array.from($('tep-file')?.files || []);
+        let loai = $('tep-loai').value;
+        if (loai === '__new') {
+            loai = cleanFolder($('tep-newfolder').value);
+            if (!loai) return showToast('Nhập tên thư mục mới.', 'warning');
+        }
+        if (!files.length) {
+            // Chưa chọn tệp: chỉ tạo thư mục trống (tạm thời) để thấy trên cây
+            if ($('tep-loai').value === '__new') { S.tepFolders = [...new Set([...(S.tepFolders || []), loai])]; S.tepTarget = loai; S.tepOpen[loai] = true; renderTep(); return showToast(`Đã tạo thư mục "${loai}". Chọn tệp rồi bấm Tải lên.`, 'warning'); }
+            return showToast('Chưa chọn tệp.', 'warning');
+        }
+        const big = files.find(f => f.size > MAX_FILE_MB * 1048576);
+        if (big) return showToast(`Tệp "${big.name}" vượt ${MAX_FILE_MB} MB.`, 'error');
+        const ok = await uploadCore(files, loai, $('tep-ghichu').value.trim());
+        if (ok) showToast(`Đã tải lên ${ok} tệp vào "${loai}".`);
+    }
+
+    async function viewTep(id, download) {
+        const t = S.tep.find(x => +x.Id === +id); if (!t) return;
+        const canView = /pdf|image/.test(t.MimeType || '');
+        const opts = (download || !canView) ? { download: t.TenTep } : undefined;
+        const { data, error } = await _supabase.storage.from(BUCKET).createSignedUrl(t.DuongDan, 300, opts);
+        if (error || !data) return showToast('Không mở được tệp: ' + (error?.message || ''), 'error');
+        window.open(data.signedUrl, '_blank');
+    }
+
+    function delTep(id) {
+        const t = S.tep.find(x => +x.Id === +id); if (!t) return;
+        showConfirmModal('Xóa tệp', `Xóa vĩnh viễn tệp "${t.TenTep}" khỏi máy chủ?`, async () => {
+            const rm = await _supabase.storage.from(BUCKET).remove([t.DuongDan]);
+            if (rm.error) return showToast('Không xóa được tệp: ' + rm.error.message, 'error');
+            const { error } = await _supabase.from('HoSo_TepDinhKem').delete().eq('Id', id);
+            if (error) return showToast('Đã xóa file nhưng không xóa được dòng dữ liệu: ' + error.message, 'error');
+            S.tep = S.tep.filter(x => +x.Id !== +id); renderTep();
+            try { await logActivity('Xóa tệp hồ sơ nhân viên', `Mã: ${S.current}, ${t.TenTep}`); } catch (e) { }
+        });
+    }
+
+    // ---------- ĐỌC CHỮ TỪ ẢNH/PDF (OCR) VÀ TÁCH CÁC MỤC ----------
+    // Bỏ dấu từng ký tự, giữ nguyên độ dài để vị trí khớp với chuỗi gốc
+    const foldVN = str => Array.from(String(str || '').normalize('NFC')).map(ch => {
+        const b = ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
+        return (b === 'đ' ? 'd' : b === 'Đ' ? 'D' : b).charAt(0) || ch;
+    }).join('').toLowerCase();
+
+    const OCR_LABELS = [
+        'ho va ten', 'ho ten', 'ngay, thang, nam sinh', 'ngay thang nam sinh', 'ngay sinh', 'nam sinh', 'so cmnd', 'so cccd', 'can cuoc', 'so dinh danh', 'cmnd/cccd',
+        'van bang chuyen mon', 'van bang', 'pham vi hoat dong chuyen mon', 'pham vi hanh nghe', 'pham vi', 'chuc danh', 'noi cap', 'ngay cap', 'co gia tri den', 'gia tri den', 'thoi han', 'het han',
+        'nganh', 'chuyen nganh', 'cho', 'xep loai', 'hinh thuc dao tao', 'nam tot nghiep', 'so hieu', 'so vao so', 'giam doc', 'hieu truong', 'quoc tich', 'dia chi', 'noi sinh', 'que quan'
+    ];
+
+    function ocrLines(text) {
+        return String(text || '').normalize('NFC').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)
+            .map(o => ({ o, f: foldVN(o) }));
+    }
+    const startsLabel = f => OCR_LABELS.some(l => f.startsWith(l + ':') || f.startsWith(l + ' :') || f.startsWith(l + ' ') && f.includes(':'));
+    const vnDate = (d, m, y) => {
+        d = +d; m = +m; y = +y; if (y < 100) y += y > 50 ? 1900 : 2000;
+        if (!(d >= 1 && d <= 31 && m >= 1 && m <= 12 && y >= 1900 && y <= 2100)) return '';
+        return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    };
+    function findDate(f) {
+        let m = f.match(/ngay\s*(\d{1,2})\s*thang\s*(\d{1,2})\s*nam\s*(\d{4})/);
+        if (m) return vnDate(m[1], m[2], m[3]);
+        m = f.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})/);
+        return m ? vnDate(m[1], m[2], m[3]) : '';
+    }
+    // Lấy giá trị sau nhãn (trong chuỗi gốc), có thể nối thêm các dòng tiếp theo
+    function valueAfter(lines, labels, { multi = false } = {}) {
+        for (let i = 0; i < lines.length; i++) {
+            const { o, f } = lines[i];
+            for (const lb of labels) {
+                const k = f.indexOf(lb);
+                if (k < 0 || (k > 0 && /[a-z]/.test(f[k - 1]))) continue;
+                if (k > 0 && !/^\s*[:.]/.test(f.slice(k + lb.length))) continue; // nhãn giữa dòng phải có dấu ':'
+                let rest = o.slice(k + lb.length).replace(/^[\s:.\-–]+/, '').trim();
+                if (multi) {
+                    for (let j = i + 1; j < lines.length && j <= i + 3; j++) {
+                        const nf = lines[j].f;
+                        if (startsLabel(nf) || OCR_LABELS.some(l => nf.startsWith(l)) || /ngay\s*\d{1,2}\s*thang|\d{1,2}\s*\/\s*\d{1,2}\s*\/\s*\d{4}/.test(nf) || /^(giam doc|hieu truong|ky ten|tm\.|kt\.)/.test(nf)) break;
+                        rest += ' ' + lines[j].o;
+                    }
+                }
+                if (rest) return rest.trim();
+            }
+        }
+        return '';
+    }
+    const titleCase = s => s.toLowerCase().replace(/(^|\s)(\S)/g, (a, sp, c) => sp + c.toUpperCase());
+
+    function parseOcr(text, kind) {
+        const lines = ocrLines(text), all = lines.map(l => l.f).join('\n');
+        const r = {};
+        // Thông tin dùng để đối chiếu với hồ sơ
+        r._HoTen = valueAfter(lines, ['ho va ten', 'ho ten', 'cho ong', 'cho ba', 'cho']).replace(/^(ong|ba)\s*[:.]?\s*/i, '');
+        if (r._HoTen) r._HoTen = titleCase(r._HoTen.replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim());
+        const ns = valueAfter(lines, ['ngay, thang, nam sinh', 'ngay thang nam sinh', 'ngay sinh', 'sinh ngay']);
+        r._NgaySinh = ns ? findDate(foldVN(ns)) : '';
+        const cc = all.match(/(?:cccd|can cuoc|dinh danh|cmnd)[^\d\n]{0,25}(\d[\d\s]{8,14}\d)/);
+        r._CCCD = cc ? cc[1].replace(/\s/g, '') : '';
+
+        if (kind === 'cchn') {
+            r.CCHN_LoaiGiay = /phep hanh nghe/.test(all) ? 'Giấy phép hành nghề' : (/chi hanh nghe/.test(all) ? 'Chứng chỉ hành nghề' : '');
+            // Số chứng chỉ: dòng "Số: ..." (bỏ qua số CMND/CCCD, số định danh)
+            for (const { o, f } of lines) {
+                const m = f.match(/(?:^|\s)so\s*(?:hieu|chung chi|giay phep|cchn|gphn)?\s*[:.]\s*([0-9a-z][0-9a-z\/\-._ ]{3,40})/);
+                if (m && !/cmnd|cccd|dinh danh|can cuoc|dien thoai/.test(f)) {
+                    const k = f.indexOf(m[1]); r.CCHN = o.slice(k, k + m[1].length).replace(/\s+/g, '').replace(/[.,;]+$/, '').toUpperCase(); break;
+                }
+            }
+            r.CCHN_VanBang = valueAfter(lines, ['van bang chuyen mon', 'van bang', 'chuc danh']);
+            r.CCHN_PhamVi = valueAfter(lines, ['pham vi hoat dong chuyen mon', 'pham vi hanh nghe', 'pham vi'], { multi: true });
+            // Ngày cấp: dòng "…, ngày … tháng … năm …" hoặc "Ngày cấp: dd/mm/yyyy"
+            const nc = valueAfter(lines, ['ngay cap']);
+            r.CCHN_NgayCap = nc ? findDate(foldVN(nc)) : '';
+            if (!r.CCHN_NgayCap) { const l = lines.filter(x => /ngay\s*\d{1,2}\s*thang\s*\d{1,2}\s*nam\s*\d{4}/.test(x.f)).pop(); if (l) r.CCHN_NgayCap = findDate(l.f); }
+            const hh = valueAfter(lines, ['co gia tri den', 'gia tri den', 'het han', 'thoi han']);
+            r.CCHN_NgayHetHan = hh ? findDate(foldVN(hh)) : '';
+            // Nơi cấp: "Sở Y tế …" / "Bộ Y tế" / "Cục Quản lý Khám, chữa bệnh"
+            const nl = lines.find(x => /^(s[o0] y te|b[o0] y te|cuc quan ly kham)/.test(x.f));
+            if (nl) {
+                if (/^b[o0] y te/.test(nl.f)) r.CCHN_NoiCap = 'Bộ Y tế';
+                else if (/^cuc/.test(nl.f)) r.CCHN_NoiCap = 'Cục Quản lý Khám, chữa bệnh - Bộ Y tế';
+                else { const rest = nl.o.slice(nl.f.indexOf('y te') + 4).trim(); r.CCHN_NoiCap = 'Sở Y tế ' + titleCase(rest).replace(/^(Tỉnh|Thành Phố|Tp\.?)\s/i, m => m.toLowerCase()); }
+            }
+        } else {
+            // Bằng tốt nghiệp / chứng chỉ chuyên môn
+            const has = re => re.test(all);
+            const nganh = valueAfter(lines, ['chuyen nganh', 'nganh dao tao', 'nganh']);
+            const nf = foldVN(nganh);
+            const isDD = /dieu duong/.test(nf), isHS = /ho sinh/.test(nf), isDuoc = /duoc/.test(nf) && !/y duoc/.test(nf), isKTY = /ky thuat|xet nghiem|hinh anh|phuc hoi/.test(nf), isYS = /y si/.test(nf);
+            let td = '';
+            if (has(/tien si/)) td = 'TS';
+            else if (has(/chuyen khoa (cap )?(ii|2)\b|ckii|ck ii/)) td = 'CKII';
+            else if (has(/noi tru/)) td = 'BSNT';
+            else if (has(/thac si/)) td = 'THS';
+            else if (has(/chuyen khoa (cap )?(i|1)\b|cki\b|ck i\b/)) td = 'CKI';
+            else if (has(/cao dang/)) td = isDD ? 'CDDD' : isHS ? 'CDHS' : isDuoc ? 'CDDUOC' : isKTY ? 'CDKTY' : isYS ? 'CDYS' : 'CDK';
+            else if (has(/trung cap/)) td = isDD ? 'TCDD' : isHS ? 'TCHS' : isDuoc ? 'TCDUOC' : isYS ? 'TCYS' : 'TCK';
+            else if (has(/bac si|y khoa|da khoa/) && !isDD) td = 'BS';
+            else if (has(/duoc si/)) td = 'DSDH';
+            else if (has(/dai hoc|cu nhan/)) td = isDD ? 'CNDD' : isHS ? 'CNHS' : isKTY ? 'CNKTY' : /y te cong cong/.test(nf) ? 'CNYTCC' : /dinh duong/.test(nf) ? 'CNDDG' : 'DHK';
+            r.MaTrinhDo = td;
+            r.ChuyenNganh = nganh ? nganh.replace(/[.,;]+$/, '') : '';
+            const tr = lines.find(x => /(truong (dai hoc|cao dang|trung cap)|hoc vien|dai hoc (y|quoc gia))/.test(x.f));
+            if (tr) { const k = tr.f.search(/truong (dai hoc|cao dang|trung cap)|hoc vien|dai hoc/); r.TruongDaoTao = titleCase(tr.o.slice(k)).replace(/^Trường/, 'Trường'); }
+            const ntn = valueAfter(lines, ['nam tot nghiep']);
+            let y = (ntn.match(/(19|20)\d{2}/) || [])[0];
+            if (!y) { const l = lines.filter(x => /ngay\s*\d{1,2}\s*thang\s*\d{1,2}\s*nam\s*\d{4}/.test(x.f)).pop(); if (l) y = findDate(l.f).slice(0, 4); }
+            r.NamTotNghiep = y || '';
+            const ht = foldVN(valueAfter(lines, ['hinh thuc dao tao']) || all);
+            r.HinhThucDaoTao = /chinh quy/.test(ht) ? 'Chính quy' : /lien thong/.test(ht) ? 'Liên thông' : /vua lam vua hoc|tai chuc/.test(ht) ? 'Vừa làm vừa học' : /tu xa/.test(ht) ? 'Đào tạo từ xa' : '';
+        }
+        Object.keys(r).forEach(k => { if (typeof r[k] === 'string') r[k] = r[k].trim(); });
+        return r;
+    }
+
+    // ---------- GIAO DIỆN QUÉT GIẤY TỜ (tab Trình độ & CCHN) ----------
+    const TESS_CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    const PDFJS_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const loadScript = src => new Promise((res, rej) => {
+        if (document.querySelector(`script[src="${src}"]`)) return res();
+        const s = document.createElement('script'); s.src = src; s.onload = res;
+        s.onerror = () => rej(new Error('Không tải được thư viện: ' + src)); document.head.appendChild(s);
+    });
+
+    const OCR_FIELDS = {
+        cchn: [['CCHN_LoaiGiay', 'Loại giấy', 'select', OPT.LoaiGiay], ['CCHN', 'Số CCHN / GPHN', 'text'], ['CCHN_NgayCap', 'Ngày cấp', 'date'],
+            ['CCHN_NoiCap', 'Nơi cấp', 'text'], ['CCHN_NgayHetHan', 'Ngày hết hạn', 'date'], ['CCHN_VanBang', 'Văn bằng / Chức danh', 'text'], ['CCHN_PhamVi', 'Phạm vi hoạt động chuyên môn', 'textarea']],
+        bang: [['MaTrinhDo', 'Trình độ', 'trinhdo'], ['ChuyenNganh', 'Chuyên ngành', 'text'], ['TruongDaoTao', 'Trường đào tạo', 'text'],
+            ['NamTotNghiep', 'Năm tốt nghiệp', 'number'], ['HinhThucDaoTao', 'Hình thức đào tạo', 'select', OPT.HinhThucDT]]
+    };
+
+    function scanBoxHtml() {
+        return `<div class="mb-5 border border-blue-200 bg-blue-50/60 rounded-xl p-4">
+            <div class="flex items-center font-bold text-blue-800 text-sm mb-1"><i data-lucide="scan-text" class="w-4 h-4 mr-2"></i>Quét giấy tờ để tự điền</div>
+            <p class="text-xs text-blue-700 mb-3">Chụp hoặc scan CCHN / giấy phép hành nghề / bằng tốt nghiệp (ảnh JPG, PNG hoặc PDF). Chữ được nhận dạng ngay trên máy này, ảnh không gửi ra ngoài. Lần đầu sẽ tải bộ nhận dạng tiếng Việt (khoảng 10 MB).</p>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+                <div><label class="block text-xs font-medium text-slate-600 mb-1">Loại giấy tờ</label>
+                    <select id="ocr-kind" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+                        <option value="cchn">Chứng chỉ / Giấy phép hành nghề</option><option value="bang">Bằng tốt nghiệp / Bằng chuyên khoa</option></select></div>
+                <div class="md:col-span-2"><label class="block text-xs font-medium text-slate-600 mb-1">Ảnh hoặc PDF (điện thoại có thể chụp trực tiếp)</label>
+                    <input id="ocr-file" type="file" accept="image/*,.pdf" class="w-full text-sm file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-blue-600 file:text-white"></div>
+                <div class="flex flex-col gap-2">
+                    <label class="flex items-center gap-2 text-xs text-slate-700"><input id="ocr-save" type="checkbox" class="w-4 h-4" checked> Lưu bản scan vào Tệp đính kèm</label>
+                    <button type="button" onclick="HSNV.runOcr()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 shadow flex items-center justify-center"><i data-lucide="scan-line" class="w-4 h-4 mr-2"></i> Quét & đọc</button>
+                </div>
+            </div>
+            <div id="ocr-progress" class="hidden mt-3"><div class="h-2 bg-blue-100 rounded"><div id="ocr-bar" class="h-2 bg-blue-600 rounded transition-all" style="width:0%"></div></div><div id="ocr-status" class="text-xs text-blue-700 mt-1"></div></div>
+            <div id="ocr-result" class="mt-3"></div>
+        </div>`;
+    }
+
+    function ocrProgress(pct, msg) {
+        $('ocr-progress')?.classList.remove('hidden');
+        if ($('ocr-bar')) $('ocr-bar').style.width = Math.round(pct) + '%';
+        if ($('ocr-status')) $('ocr-status').textContent = msg;
+    }
+
+    // Vẽ ảnh lên canvas: phóng to/thu nhỏ về ~2200px, chuyển xám, tăng tương phản để OCR chính xác hơn
+    function toCanvas(source, w, h) {
+        const scale = Math.min(3, 2200 / Math.max(w, h)) || 1;
+        const c = document.createElement('canvas'); c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+        const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.filter = 'grayscale(1) contrast(1.35)'; ctx.drawImage(source, 0, 0, c.width, c.height);
+        return c;
+    }
+    async function fileToCanvases(file) {
+        if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) {
+            await loadScript(PDFJS_CDN);
+            const lib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
+            lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+            const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+            const out = [];
+            for (let p = 1; p <= Math.min(pdf.numPages, 2); p++) {
+                const page = await pdf.getPage(p); const vp = page.getViewport({ scale: 2.5 });
+                const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+                await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+                out.push(toCanvas(c, c.width, c.height));
+            }
+            return out;
+        }
+        const url = URL.createObjectURL(file);
+        try {
+            const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Không đọc được ảnh')); i.src = url; });
+            return [toCanvas(img, img.naturalWidth, img.naturalHeight)];
+        } finally { URL.revokeObjectURL(url); }
+    }
+
+    async function runOcr() {
+        const file = $('ocr-file')?.files?.[0];
+        if (!file) return showToast('Chọn ảnh hoặc PDF giấy tờ trước.', 'warning');
+        if (file.size > MAX_FILE_MB * 1048576) return showToast(`Tệp vượt ${MAX_FILE_MB} MB.`, 'error');
+        const kind = $('ocr-kind').value;
+        S.ocrFile = file; S.ocrKind = kind;
+        $('ocr-result').innerHTML = '';
+        try {
+            ocrProgress(3, 'Đang chuẩn bị ảnh...');
+            const canvases = await fileToCanvases(file);
+            ocrProgress(8, 'Đang tải bộ nhận dạng chữ tiếng Việt (chỉ lần đầu)...');
+            await loadScript(TESS_CDN);
+            if (!S.ocrWorker) {
+                S.ocrWorker = await Tesseract.createWorker('vie', 1, {
+                    logger: m => { if (m.status === 'recognizing text') ocrProgress(20 + m.progress * 75 / (S.ocrPages || 1) + (S.ocrPageIdx || 0) * 75 / (S.ocrPages || 1), 'Đang đọc chữ...'); else if (m.progress !== undefined) ocrProgress(8 + m.progress * 12, 'Đang tải bộ nhận dạng: ' + m.status); }
+                });
+            }
+            let text = ''; S.ocrPages = canvases.length;
+            for (let i = 0; i < canvases.length; i++) {
+                S.ocrPageIdx = i;
+                const { data } = await S.ocrWorker.recognize(canvases[i]);
+                text += (i ? '\n' : '') + data.text;
+            }
+            ocrProgress(100, 'Đã đọc xong. Kiểm tra các mục bên dưới rồi bấm "Điền vào hồ sơ".');
+            showOcrResult(text);
+        } catch (err) {
+            console.error('OCR:', err);
+            ocrProgress(0, '');
+            $('ocr-result').innerHTML = `<div class="text-sm text-red-600">Không quét được: ${esc(err.message || err)}. Máy cần có Internet ở lần quét đầu để tải bộ nhận dạng.</div>`;
+        }
+    }
+
+    function showOcrResult(text) {
+        const kind = S.ocrKind, r = parseOcr(text, kind), box = $('ocr-result');
+        S.ocrText = text;
+        const cls = 'w-full px-2 py-1.5 border border-slate-300 rounded text-sm bg-white';
+        const cur = key => { const el = $(`hsf-${key}`); if (!el) return ''; if (el.tagName === 'SELECT') return el.selectedIndex > 0 ? el.options[el.selectedIndex].text : ''; return el.value; };
+        const ctrl = ([key, , type, opts]) => {
+            const v = r[key] ?? '', id = `ocr-v-${key}`;
+            if (type === 'select') return `<select id="${id}" class="${cls}"><option value=""></option>${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+            if (type === 'trinhdo') return `<select id="${id}" class="${cls}"><option value=""></option>${S.trinhDo.map(t => `<option value="${esc(t.MaTrinhDo)}" ${t.MaTrinhDo === v ? 'selected' : ''}>${esc(t.TenTrinhDo)}</option>`).join('')}</select>`;
+            if (type === 'textarea') return `<textarea id="${id}" rows="2" class="${cls}">${esc(v)}</textarea>`;
+            return `<input id="${id}" type="${type}" class="${cls}" value="${esc(v)}">`;
+        };
+        // Đối chiếu với hồ sơ đang mở
+        const checks = [];
+        const hoTen = $('hsf-HoTen')?.value || '', ngaySinh = $('hsf-NgaySinh')?.value || '', cccd = $('hsf-CCCD')?.value || '';
+        const same = (a, b) => foldVN(a).replace(/\s+/g, ' ').trim() === foldVN(b).replace(/\s+/g, ' ').trim();
+        if (r._HoTen) checks.push(same(r._HoTen, hoTen) ? ['ok', `Họ tên khớp: ${r._HoTen}`] : ['warn', `Họ tên trên giấy "${r._HoTen}" khác hồ sơ "${hoTen}". Kiểm tra lại có đúng người không.`]);
+        if (r._NgaySinh) checks.push(!ngaySinh ? ['info', `Ngày sinh trên giấy: ${d2vn(r._NgaySinh)} (hồ sơ chưa có)`] : r._NgaySinh === ngaySinh ? ['ok', `Ngày sinh khớp: ${d2vn(r._NgaySinh)}`] : ['warn', `Ngày sinh trên giấy ${d2vn(r._NgaySinh)} khác hồ sơ ${d2vn(ngaySinh)}.`]);
+        if (r._CCCD) checks.push(!cccd ? ['info', `Số CCCD trên giấy: ${r._CCCD} (hồ sơ chưa có)`] : r._CCCD === cccd ? ['ok', 'Số CCCD khớp'] : ['warn', `Số CCCD trên giấy ${r._CCCD} khác hồ sơ ${cccd}.`]);
+        const color = { ok: 'text-emerald-700', warn: 'text-orange-700 font-medium', info: 'text-slate-600' }, icon = { ok: 'check-circle', warn: 'alert-triangle', info: 'info' };
+        const found = OCR_FIELDS[kind].filter(f => r[f[0]]).length;
+
+        box.innerHTML = `
+            ${checks.length ? `<div class="mb-3 space-y-1">${checks.map(([t, m]) => `<div class="text-xs flex items-center ${color[t]}"><i data-lucide="${icon[t]}" class="w-3.5 h-3.5 mr-1 shrink-0"></i>${esc(m)}</div>`).join('')}</div>` : ''}
+            <div class="text-xs text-slate-600 mb-2">Đọc được <b>${found}/${OCR_FIELDS[kind].length}</b> mục. Sửa lại nếu sai, bỏ chọn mục không muốn điền.</div>
+            <div class="bg-white border rounded-lg overflow-hidden">
+            <table class="w-full text-sm"><thead class="bg-slate-50 text-xs text-slate-600"><tr><th class="w-8 p-2"></th><th class="p-2 text-left w-48">Mục</th><th class="p-2 text-left">Giá trị đọc được</th><th class="p-2 text-left w-56">Đang có trong hồ sơ</th></tr></thead>
+            <tbody>${OCR_FIELDS[kind].map(f => `<tr class="border-t align-top">
+                <td class="p-2 text-center"><input type="checkbox" id="ocr-c-${f[0]}" class="w-4 h-4 mt-1" ${r[f[0]] ? 'checked' : ''}></td>
+                <td class="p-2 text-slate-700">${esc(f[1])}</td><td class="p-2">${ctrl(f)}</td>
+                <td class="p-2 text-xs text-slate-500">${esc(f[2] === 'date' ? d2vn(cur(f[0])) : cur(f[0])) || '<i>trống</i>'}</td></tr>`).join('')}</tbody></table></div>
+            <div class="flex flex-wrap gap-2 justify-between items-center mt-3">
+                <button type="button" onclick="document.getElementById('ocr-raw-wrap').classList.toggle('hidden')" class="text-xs text-blue-700 hover:underline flex items-center"><i data-lucide="file-text" class="w-3.5 h-3.5 mr-1"></i>Xem / sửa chữ đã nhận dạng</button>
+                <div class="flex gap-2">
+                    <button type="button" onclick="HSNV.clearOcr()" class="px-3 py-2 text-sm bg-slate-200 rounded-lg hover:bg-slate-300">Bỏ qua</button>
+                    <button type="button" onclick="HSNV.applyOcr()" class="px-4 py-2 text-sm bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 shadow flex items-center"><i data-lucide="clipboard-check" class="w-4 h-4 mr-2"></i>Điền vào hồ sơ</button>
+                </div>
+            </div>
+            <div id="ocr-raw-wrap" class="hidden mt-2">
+                <textarea id="ocr-raw" rows="8" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono bg-white">${esc(text)}</textarea>
+                <button type="button" onclick="HSNV.reparseOcr()" class="mt-1 px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg">Phân tích lại từ chữ đã sửa</button>
+            </div>`;
+        icons();
+    }
+
+    function reparseOcr() { const t = $('ocr-raw')?.value || ''; showOcrResult(t); $('ocr-raw-wrap')?.classList.remove('hidden'); }
+    function clearOcr() { if ($('ocr-result')) $('ocr-result').innerHTML = ''; $('ocr-progress')?.classList.add('hidden'); if ($('ocr-file')) $('ocr-file').value = ''; S.ocrFile = null; }
+
+    async function applyOcr() {
+        const kind = S.ocrKind; let n = 0;
+        OCR_FIELDS[kind].forEach(([key]) => {
+            if (!$(`ocr-c-${key}`)?.checked) return;
+            const v = ($(`ocr-v-${key}`)?.value || '').trim(); const el = $(`hsf-${key}`);
+            if (!v || !el) return;
+            if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) { const o = document.createElement('option'); o.value = o.textContent = v; el.appendChild(o); }
+            el.value = v; n++;
+            el.classList.add('ring-2', 'ring-emerald-400', 'bg-emerald-50');
+            setTimeout(() => el.classList.remove('ring-2', 'ring-emerald-400', 'bg-emerald-50'), 4000);
+        });
+        if (!n) return showToast('Chưa chọn mục nào để điền.', 'warning');
+        showToast(`Đã điền ${n} mục. Kiểm tra lại rồi bấm "Lưu hồ sơ".`);
+        if ($('ocr-save')?.checked && S.ocrFile) {
+            const folder = kind === 'cchn' ? 'Chứng chỉ - CCHN' : 'Bằng cấp';
+            const num = kind === 'cchn' ? ($('ocr-v-CCHN')?.value || '') : ($('ocr-v-ChuyenNganh')?.value || '');
+            const ok = await uploadCore([S.ocrFile], folder, num ? (kind === 'cchn' ? 'Số ' : '') + num : '');
+            if (ok) showToast(`Đã lưu bản scan vào thư mục "${folder}".`);
+        }
+        clearOcr();
+    }
+
+    // ------------------------------------------------------------------ DANH MỤC
+    function openDanhMuc() { if (!isAdmin()) return showToast(NO_PERM, 'error'); ensureModals(); $('hsnv-dm-modal').classList.remove('hidden'); dmTab(S.dmTab); }
+    function closeDanhMuc() { $('hsnv-dm-modal')?.classList.add('hidden'); }
+
+    function dmTab(k) {
+        S.dmTab = k; S.dmRemoved = [];
+        $('hsnv-dm-tabs').innerHTML = Object.entries(DM).map(([key, d]) => `<button onclick="HSNV.dmTab('${key}')" class="px-3 py-2 text-sm whitespace-nowrap rounded-t-lg border-b-2 ${key === k ? 'border-medical-600 text-medical-700 font-semibold bg-medical-50' : 'border-transparent text-slate-600 hover:bg-slate-50'}">${esc(d.label)}</button>`).join('');
+        if (k === 'cfg') {
+            $('hsnv-dm-body').innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl">
+                <div><label class="block text-xs font-medium text-slate-600 mb-1">Hạng bệnh viện (để tính PC chức vụ)</label>
+                <select id="cfg-hang" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">${[['DB', 'Hạng đặc biệt'], ['1', 'Hạng I'], ['2', 'Hạng II'], ['3', 'Hạng III'], ['4', 'Hạng IV']].map(([v, t]) => `<option value="${v}" ${S.cfg.HangBenhVien === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+                <div><label class="block text-xs font-medium text-slate-600 mb-1">Lương cơ sở (đồng/tháng)</label>
+                <input id="cfg-lcs" type="number" step="1000" value="${esc(S.cfg.LuongCoSo)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></div>
+            </div>`;
+            return;
+        }
+        const d = DM[k];
+        S.dmRows = (k === 'cdnn' ? S.cdnn : k === 'chucvu' ? S.chucVu : k === 'trinhdo' ? S.trinhDo : Object.values(S.bangLuong)).map(r => ({ ...r, __pk: r[d.pk] }));
+        renderDM();
+    }
+
+    function renderDM() {
+        const d = DM[S.dmTab];
+        $('hsnv-dm-body').innerHTML = `<div class="overflow-x-auto border rounded-lg"><table class="w-full text-sm">
+            <thead class="bg-slate-50 text-xs text-slate-600 sticky top-0"><tr>${d.cols.map(c => `<th class="px-2 py-2 text-left whitespace-nowrap">${esc(c[1])}</th>`).join('')}<th class="w-10"></th></tr></thead>
+            <tbody>${S.dmRows.map((r, i) => `<tr class="border-t">${d.cols.map(([key, , type]) => {
+            let v = r[key]; if (type === 'arr') v = Array.isArray(v) ? v.join(', ') : (v || '');
+            const w = type === 'number' ? 'w-20' : type === 'arr' ? 'min-w-[320px]' : key === d.pk ? 'w-28' : 'min-w-[140px]';
+            return `<td class="px-1 py-1"><input data-i="${i}" data-k="${key}" type="${type === 'number' ? 'number' : 'text'}" step="any" value="${esc(v ?? '')}" class="dm-in ${w} w-full px-2 py-1 border border-slate-200 rounded text-sm outline-none focus:ring-2 focus:ring-medical-500"></td>`;
+        }).join('')}<td class="px-1"><button onclick="HSNV.dmDel(${i})" class="text-red-400 hover:text-red-600" title="Xóa"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td></tr>`).join('')}</tbody></table></div>
+            <button onclick="HSNV.dmAdd()" class="mt-3 px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg hover:bg-slate-50 flex items-center"><i data-lucide="plus" class="w-4 h-4 mr-1"></i> Thêm dòng</button>`;
+        document.querySelectorAll('#hsnv-dm-body .dm-in').forEach(el => el.addEventListener('input', () => { S.dmRows[+el.dataset.i][el.dataset.k] = el.value; }));
+        icons();
+    }
+    function dmAdd() { S.dmRows.push({ __pk: null }); renderDM(); }
+    function dmDel(i) { const r = S.dmRows[i]; if (r.__pk) S.dmRemoved.push(r.__pk); S.dmRows.splice(i, 1); renderDM(); }
+
+    async function saveDanhMuc() {
+        showGlobalLoading();
+        try {
+            if (S.dmTab === 'cfg') {
+                const rows = [{ Khoa: 'HangBenhVien', GiaTri: $('cfg-hang').value }, { Khoa: 'LuongCoSo', GiaTri: String(num($('cfg-lcs').value) || 0) }];
+                const { error } = await _supabase.from('CauHinhHeThong').upsert(rows, { onConflict: 'Khoa' });
+                if (error) throw error;
+            } else {
+                const d = DM[S.dmTab];
+                const rows = S.dmRows.map(r => {
+                    const o = {};
+                    d.cols.forEach(([key, , type]) => {
+                        let v = r[key];
+                        if (type === 'number') v = num(v);
+                        else if (type === 'arr') v = (Array.isArray(v) ? v : String(v || '').split(',')).map(x => num(String(x).trim())).filter(x => x !== null);
+                        else v = (v ?? '').toString().trim() || null;
+                        o[key] = v;
+                    });
+                    return o;
+                });
+                const pks = rows.map(r => r[d.pk]);
+                if (pks.some(p => !p)) throw new Error('Cột "' + d.cols[0][1] + '" không được để trống.');
+                if (new Set(pks).size !== pks.length) throw new Error('Mã bị trùng trong danh mục.');
+                const renamed = S.dmRows.filter(r => r.__pk && r.__pk !== r[d.pk]).map(r => r.__pk);
+                const toDelete = [...new Set([...S.dmRemoved, ...renamed])].filter(p => !pks.includes(p));
+                if (rows.length) { const { error } = await _supabase.from(d.table).upsert(rows, { onConflict: d.pk }); if (error) throw error; }
+                if (toDelete.length) { const { error } = await _supabase.from(d.table).delete().in(d.pk, toDelete); if (error) throw error; }
+            }
+            await loadAll();
+            showToast('Đã lưu danh mục.');
+            try { await logActivity('Sửa danh mục hồ sơ nhân viên', DM[S.dmTab].label); } catch (e) { }
+            dmTab(S.dmTab); renderShell();
+        } catch (err) {
+            console.error(err); showToast('Không lưu được: ' + (err.message || err), 'error');
+        } finally { hideGlobalLoading(); }
+    }
+
+    // ------------------------------------------------------------------ XUẤT EXCEL
+    function ensureXLSX() {
+        if (window.XLSX) return Promise.resolve();
+        return new Promise((res, rej) => {
+            const s = document.createElement('script'); s.src = XLSX_CDN;
+            s.onload = res; s.onerror = () => rej(new Error('Không tải được thư viện Excel'));
+            document.head.appendChild(s);
+        });
+    }
+
+    async function exportExcel() {
+        if (!isAdmin()) return showToast(NO_PERM, 'error');
+        const list = filteredUsers();
+        if (!list.length) return showToast('Không có dữ liệu để xuất.', 'warning');
+        try { await ensureXLSX(); } catch (e) { return showToast(e.message, 'error'); }
+        const rows = list.map((u, i) => {
+            const hs = S.hoso[u.MaNV] || {};
+            const o = { 'STT': i + 1, 'Đơn vị': donVi(u).ten, 'Mã NV': u.MaNV, 'Khoa / Phòng': tenKhoa(u.MaKhoa) };
+            FIELDS.forEach(f => {
+                const [, , key, label, type] = f; let v = fieldVal(u, hs, f);
+                if (type === 'date') v = d2vn(v);
+                else if (type === 'check') v = (v === true || String(v).toUpperCase() === 'TRUE') ? 'Có' : 'Không';
+                else if (type === 'chucvu') v = findCV(v)?.TenChucVu || v || '';
+                else if (type === 'cdnn') { const c = findCDNN(v); v = c ? c.TenCDNN : (v || ''); o['Mã số CDNN'] = c?.MaSo || ''; }
+                else if (type === 'trinhdo') v = findTD(v)?.TenTrinhDo || v || '';
+                else if (key === 'SDT' && v) v = formatSDT(v);
+                o[label.replace(' *', '')] = v ?? '';
+            });
+            const r = tinhLuong(hs);
+            o['PC chức vụ áp dụng'] = r.pccv;
+            o['Tổng thu nhập ước tính'] = Math.round(r.tong);
+            o['Thực lĩnh ước tính'] = Math.round(r.thucLinh);
+            o['Ngày nghỉ hưu dự kiến'] = d2vn(dateToStr(ngayNghiHuu(hs.NgaySinh, hs.GioiTinh)));
+            // Đưa các cột chính lên đầu
+            const dau = ['STT', 'Đơn vị', 'Mã NV', 'Họ và tên', 'Chức vụ', 'Chức danh nghề nghiệp', 'Mã số CDNN', 'Khoa / Phòng'];
+            const out = {}; dau.forEach(k => { if (k in o) out[k] = o[k]; }); Object.keys(o).forEach(k => { if (!(k in out)) out[k] = o[k]; });
+            return out;
+        });
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const headers = Object.keys(rows[0]);
+        ws['!cols'] = headers.map(h => ({ wch: Math.min(40, Math.max(10, h.length + 2)) }));
+        const textCols = ['Số CCCD (12 số)', 'Mã số BHXH', 'Số điện thoại', 'Số tài khoản', 'Mã số thuế cá nhân', 'Số thẻ BHYT', 'Số CCHN / GPHN', 'SĐT người liên hệ khẩn cấp'];
+        textCols.forEach(h => {
+            const c = headers.indexOf(h); if (c < 0) return;
+            for (let r = 1; r <= rows.length; r++) { const cell = ws[XLSX.utils.encode_cell({ r, c })]; if (cell) { cell.t = 's'; cell.v = String(cell.v); cell.z = '@'; } }
+        });
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'HoSoNhanVien');
+        XLSX.writeFile(wb, `HoSoNhanVien_${dateToStr(new Date())}.xlsx`);
+        showToast(`Đã xuất ${rows.length} hồ sơ.`);
+        try { await logActivity('Xuất Excel hồ sơ nhân viên', `${rows.length} nhân viên`); } catch (e) { }
+    }
+
+    // ------------------------------------------------------------------ MỞ MODULE
+    async function open() {
+        const v = $('view-hoso-nhanvien'); if (!v) return;
+        if (!isAdmin()) { v.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 p-6 rounded-xl text-center">${NO_PERM}</div>`; return; }
+        v.innerHTML = '<div class="bg-white p-8 rounded-xl border text-center text-slate-500"><i data-lucide="loader-2" class="w-6 h-6 animate-spin inline mr-2"></i>Đang tải hồ sơ nhân viên...</div>';
+        icons();
+        try {
+            await loadAll();
+            renderShell();
+        } catch (err) {
+            console.error('HSNV load:', err);
+            v.innerHTML = `<div class="bg-yellow-50 border border-yellow-200 text-yellow-800 p-6 rounded-xl"><b>Chưa tải được dữ liệu hồ sơ.</b><br><span class="text-sm">${esc(err.message || err)}</span><br><span class="text-sm">Kiểm tra đã chạy file <code>hoso-nhanvien.sql</code> trên máy chủ Supabase chưa.</span></div>`;
+        }
+    }
+
+    window.HSNV = {
+        canAccess: isAdmin, open, renderList, openProfile, closeProfile, saveProfile, showTab, suggestNangBac,
+        setQuick: k => { S.quick = S.quick === k ? '' : k; renderList(); },
+        setQT: k => { S.qtLoai = k; renderQT(); }, addQT, delQT,
+        runOcr, applyOcr, clearOcr, reparseOcr, _parseOcr: (t, k) => parseOcr(t, k),
+        uploadTep, viewTep, delTep, onFolderSelect, pickFolder, newSubFolder, toggleFolder, expandAll, toggleMove, moveTep, startRename, renameFolder,
+        openDanhMuc, closeDanhMuc, dmTab, dmAdd, dmDel, saveDanhMuc,
+        exportExcel,
+        _test: { ngayNghiHuu, tinhLuong, S }
+    };
+})();
+
+    </script>
+
+    <script>
+        // =====================================================================
+        // KHỞI ĐỘNG TRANG
+        // =====================================================================
+        (async function init() {
+            try { lucide.createIcons(); } catch (e) { }
+            const view = document.getElementById('view-hoso-nhanvien');
+            try { currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null'); } catch (e) { currentUser = null; }
+
+            if (!currentUser) {
+                view.innerHTML = `<div class="bg-white border p-8 rounded-xl text-center max-w-md mx-auto mt-10">
+                    <p class="font-bold text-slate-800 mb-2">Bạn chưa đăng nhập</p>
+                    <p class="text-sm text-slate-500 mb-4">Vui lòng đăng nhập ở trang chính trước.</p>
+                    <a href="index.html" class="inline-block px-4 py-2 bg-medical-600 text-white rounded-lg text-sm">Về trang đăng nhập</a></div>`;
+                return;
+            }
+            document.getElementById('user-fullname').textContent = currentUser.HoTen || '';
+            document.getElementById('user-role').textContent = currentUser.Role === 'Admin_KHTH' ? 'Admin KHTH' : (currentUser.Role === 'Admin_Khoa' ? 'Admin ' + (currentUser.KhoaList || []).join(', ') : currentUser.Role);
+
+            if (!HSNV.canAccess()) {
+                view.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 p-8 rounded-xl text-center max-w-md mx-auto mt-10">
+                    <p class="font-bold mb-2">Không có quyền truy cập</p>
+                    <p class="text-sm mb-4">Chỉ Admin KHTH và Admin TCHC được truy cập mục này.</p>
+                    <a href="index.html" class="inline-block px-4 py-2 bg-slate-600 text-white rounded-lg text-sm">Về trang chính</a></div>`;
+                return;
+            }
+
+            // Danh mục khoa và dân tộc (module cần để hiện tên khoa, chọn dân tộc)
+            const [khoa, danToc] = await Promise.all([
+                _supabase.from('KhoaPhong').select('*'),
+                _supabase.from('dm_dan_toc').select('*')
+            ]);
+            if (khoa.error) console.error(khoa.error);
+            MOCK_DB.khoa = (khoa.data || []).map(k => ({ ...k, MaKhoa: String(k.MaKhoa).trim() }));
+            MOCK_DB.danToc = danToc.data || [];
+
+            await HSNV.open();
+        })();
+    </script>
+</body>
+
+</html>
