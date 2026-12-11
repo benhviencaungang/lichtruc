@@ -14,6 +14,8 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Thêm file cấu hình của chúng ta -->
     <script src="supabase-config.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -714,6 +716,10 @@
                         <button onclick="openTransferModal()"
                             class="w-full sm:w-auto px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 flex items-center justify-center shadow whitespace-nowrap ml-0 sm:ml-2 mt-2 sm:mt-0">
                             <i data-lucide="arrow-right-left" class="w-4 h-4 mr-2"></i> Chuyển Khoa
+                        </button>
+                        <button id="btn-export-users" onclick="exportUsersToExcel()"
+                            class="hidden w-full sm:w-auto px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center justify-center shadow whitespace-nowrap ml-0 sm:ml-2 mt-2 sm:mt-0">
+                            <i data-lucide="file-spreadsheet" class="w-4 h-4 mr-2"></i> Xuất Excel
                         </button>
                     </div>
                 </div>
@@ -2917,6 +2923,15 @@
                     `);
                 }
             }
+            // Menu Hồ sơ nhân sự (trang riêng): chỉ Admin KHTH và Admin TCHC
+            const laAdminTCHC = currentUser.Role === 'Admin_Khoa' && (currentUser.KhoaList || []).includes('TOCHUCHANHCHANH');
+            if (currentUser.Role === 'Admin_KHTH' || laAdminTCHC) {
+                menuHtml.push(`
+                    <li class="mt-4"><div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-2 ml-2">Hồ sơ nhân sự</div></li>
+                    <li><button onclick="window.location.href='QuanLyNV.html'" class="w-full flex items-center text-left p-2 rounded-lg text-emerald-700 hover:bg-emerald-50 transition font-medium"><i data-lucide="folder-kanban" class="w-4 h-4 mr-3"></i> Quản lý thông tin nhân viên</button></li>
+                    <li><button onclick="window.location.href='TinhLuong.html'" class="w-full flex items-center text-left p-2 rounded-lg text-emerald-700 hover:bg-emerald-50 transition font-medium"><i data-lucide="banknote" class="w-4 h-4 mr-3"></i> Tính lương</button></li>
+                `);
+            }
             document.getElementById('menu-items').innerHTML = menuHtml.join('');
             lucide.createIcons();
         }
@@ -2972,7 +2987,8 @@
                         btnAddUser.classList.add('hidden');
                     }
                 }
-
+                const btnExport = document.getElementById('btn-export-users');
+                if (btnExport) btnExport.classList.toggle('hidden', !isFullAdmin);
                 if (currentUser.Role === 'Admin_KHTH') {
                     let opts = `<option value="ALL">Tất cả khoa/phòng</option>`;
                     MOCK_DB.khoa.forEach(k => { opts += `<option value="${k.MaKhoa}">${k.TenKhoa}</option>`; });
@@ -3884,7 +3900,67 @@
             }).join('');
             lucide.createIcons();
         }
+                // --- XUẤT EXCEL TOÀN BỘ NHÂN VIÊN (CHỈ ADMIN KHTH) ---
+        function exportUsersToExcel() {
+            if (!currentUser || currentUser.Role !== 'Admin_KHTH') {
+                return showToast("Chỉ Admin KHTH mới được xuất danh sách!", "error");
+            }
+            if (typeof XLSX === 'undefined') {
+                return showToast("Chưa tải được thư viện Excel, vui lòng tải lại trang!", "error");
+            }
+            if (!MOCK_DB.users || MOCK_DB.users.length === 0) {
+                return showToast("Không có dữ liệu nhân viên để xuất!", "warning");
+            }
 
+            // Đổi chuỗi MaKhoa "NOI,HSCC" -> "Khoa Nội, Khoa HSCC"
+            const getTenKhoa = (maKhoaStr) => (maKhoaStr || "").split(',')
+                .map(s => s.trim()).filter(Boolean)
+                .map(ma => MOCK_DB.khoa.find(k => k.MaKhoa === ma)?.TenKhoa || ma)
+                .join(', ');
+
+            const getTenChucDanh = (ma) => MOCK_DB.loaiCa.find(lc => lc.MaLoaiCa === ma)?.TenLoaiCa || ma || '';
+            const fmtDate = (d) => { const n = d ? normalizeDateStr(d) : ''; return n ? n.split('-').reverse().join('/') : ''; };
+            const roleName = { 'Admin_KHTH': 'Admin KHTH', 'Admin_Khoa': 'Admin Quản lý Khoa', 'User_Khoa': 'Nhân viên / Khoa' };
+
+            const rows = MOCK_DB.users.map((u, i) => ({
+                'STT': i + 1,
+                'Mã NV': u.MaNV,
+                'Họ và Tên': u.HoTen || '',
+                'Khoa / Phòng': getTenKhoa(u.MaKhoa),
+                'Chức danh': getTenChucDanh(u.ChucDanh),
+                'Dân tộc': u.DanToc || '',
+                'Số điện thoại': u.SDT ? formatSDT(u.SDT) : '',
+                'Email': u.Email || '',
+                'Số CCCD': u.CCCD ? String(u.CCCD) : '',
+                'Mã số BHXH': u.BHXH ? String(u.BHXH) : '',
+                'CCHN': u.CCHN || '',
+                'Chứng chỉ Hồi sức': u.ChungChiHS ? 'Có' : 'Không',
+                'Ngày vào làm': fmtDate(u.NgayVaoLam),
+                'Tham gia trực': u.CoTruc !== false ? 'Có' : 'Không',
+                'Tình trạng': u.NgayNghi ? `Đã nghỉ (${fmtDate(u.NgayNghi)})` : 'Đang làm việc',
+                'Tên đăng nhập': u.Username || '',
+                'Quyền truy cập': roleName[u.Role] || u.Role || ''
+            }));
+
+            const ws = XLSX.utils.json_to_sheet(rows);
+            // Độ rộng cột
+            ws['!cols'] = [6, 12, 26, 35, 22, 12, 14, 26, 16, 14, 16, 10, 13, 10, 20, 16, 18].map(w => ({ wch: w }));
+            // Giữ CCCD / BHXH / SĐT dạng chữ để không mất số 0 đầu
+            ['G', 'I', 'J'].forEach(col => {
+                for (let r = 2; r <= rows.length + 1; r++) {
+                    const cell = ws[col + r];
+                    if (cell) { cell.t = 's'; cell.z = '@'; }
+                }
+            });
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'NhanVien');
+            const today = new Date().toISOString().split('T')[0];
+            XLSX.writeFile(wb, `DanhSachNhanVien_${today}.xlsx`);
+
+            showToast(`Đã xuất ${rows.length} nhân viên ra Excel!`, "success");
+            if (typeof logActivity === 'function') logActivity("Xuất danh sách nhân viên", `Xuất ${rows.length} nhân viên ra Excel`);
+        }
         function openUserModal(maNV = null) {
             const isFullAdmin = currentUser && currentUser.Role === 'Admin_KHTH';
             if (!maNV && !isFullAdmin) {
