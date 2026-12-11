@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tính lương - BVĐKKV Cầu Ngang</title>
+    <link rel="icon" type="image/x-icon" href="logo.ico">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="supabase-config.js"></script>
+    <script>
+        tailwind.config = { theme: { extend: { colors: { medical: { 50: '#f0fdfa', 100: '#ccfbf1', 200: '#99f6e4', 500: '#14b8a6', 600: '#0d9488', 700: '#0f766e', 900: '#134e4a' } } } } };
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .fade-in { animation: fadeIn .3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        #luong-table th { position: sticky; top: 0; z-index: 5; }
+        #luong-table td, #luong-table th { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; }
+        .adj-in { width: 100px; text-align: right; padding: 2px 6px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; }
+        .modal-container { max-height: 92vh !important; display: flex; flex-direction: column; }
+        @media print {
+            @page { size: A4 portrait; margin: 12mm; }
+            body * { visibility: hidden !important; }
+            #print-area, #print-area * { visibility: visible !important; }
+            #print-area { position: absolute; left: 0; top: 0; width: 100%; }
+            .phieu { page-break-inside: avoid; break-inside: avoid; margin-bottom: 10mm; }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
+    <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col space-y-2 pointer-events-none no-print"></div>
+    <div id="global-loading" class="hidden fixed inset-0 bg-slate-900/70 z-[9999] flex flex-col items-center justify-center no-print">
+        <i data-lucide="loader-2" class="w-12 h-12 text-medical-500 animate-spin mb-4"></i>
+        <p class="text-white font-bold text-lg" id="loading-text">Đang xử lý...</p>
+    </div>
+    <div id="custom-confirm-modal" class="hidden fixed inset-0 bg-slate-900/50 z-[100] flex items-center justify-center no-print">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden mx-4">
+            <div class="bg-slate-50 px-6 py-4 border-b font-bold text-slate-800" id="confirm-modal-title">Xác nhận</div>
+            <div class="p-6">
+                <p class="text-sm text-slate-600 mb-6 whitespace-pre-line leading-relaxed" id="confirm-modal-desc"></p>
+                <div class="flex justify-end space-x-3">
+                    <button onclick="closeConfirmModal()" class="px-4 py-2 text-sm bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg">Hủy</button>
+                    <button onclick="executeConfirmAction()" class="px-4 py-2 text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow">Đồng ý</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- THANH TRÊN -->
+    <header class="bg-white border-b border-slate-200 px-4 py-3 flex justify-between items-center shadow-sm sticky top-0 z-40 no-print">
+        <div class="flex items-center gap-3 min-w-0">
+            <a href="index.html" class="p-2 text-slate-500 hover:text-medical-600 hover:bg-slate-100 rounded-lg flex items-center text-sm shrink-0" title="Về trang chính">
+                <i data-lucide="arrow-left" class="w-4 h-4 md:mr-1"></i><span class="hidden md:inline">Trang chính</span>
+            </a>
+            <img src="logo.ico" alt="Logo BV" class="w-9 h-9 object-contain shrink-0" onerror="this.style.display='none'">
+            <div class="min-w-0">
+                <h1 class="font-bold text-slate-800 leading-tight truncate">Tính lương theo chấm công</h1>
+                <p class="text-[10px] text-slate-500 uppercase tracking-wider">BVĐKKV Cầu Ngang</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-3 shrink-0">
+            <a href="chamcong.html" class="p-2 text-slate-500 hover:text-medical-600 hover:bg-slate-100 rounded-full" title="Mở Bảng chấm công"><i data-lucide="calendar-days" class="w-4 h-4"></i></a>
+            <div class="hidden md:block text-right border-l pl-3 border-slate-300">
+                <p class="text-sm font-semibold text-slate-800" id="user-fullname"></p>
+                <p class="text-xs text-slate-500" id="user-role"></p>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 p-4 md:p-6 space-y-4 no-print" id="main">
+        <!-- Thanh công cụ -->
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <select id="sel-month" class="border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+                <select id="sel-year" class="border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+                <select id="sel-khoa" class="border border-slate-300 rounded-lg px-3 py-2 text-sm max-w-[240px]"><option value="">Toàn viện</option></select>
+                <div class="relative"><input id="q" type="text" placeholder="Tìm tên, mã NV..." class="border border-slate-300 rounded-lg pl-8 pr-3 py-2 text-sm w-48"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5"></i></div>
+                <button onclick="loadMonth()" class="px-4 py-2 bg-medical-600 text-white rounded-lg text-sm hover:bg-medical-700 shadow flex items-center"><i data-lucide="calculator" class="w-4 h-4 mr-2"></i>Tính lương</button>
+                <span id="badge-status" class="px-2 py-1 rounded text-xs font-bold bg-slate-200 text-slate-600">Chưa tính</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openRules()" class="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm hover:bg-slate-50 flex items-center"><i data-lucide="settings-2" class="w-4 h-4 mr-1.5"></i>Quy tắc tính</button>
+                <button id="btn-save" onclick="saveBangLuong('Nháp')" class="px-3 py-2 bg-slate-600 text-white rounded-lg text-sm hover:bg-slate-700 flex items-center"><i data-lucide="save" class="w-4 h-4 mr-1.5"></i>Lưu nháp</button>
+                <button id="btn-lock" onclick="lockBangLuong()" class="px-3 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700 flex items-center"><i data-lucide="lock" class="w-4 h-4 mr-1.5"></i>Chốt lương</button>
+                <button id="btn-unlock" onclick="unlockBangLuong()" class="hidden px-3 py-2 bg-orange-600 text-white rounded-lg text-sm hover:bg-orange-700 flex items-center"><i data-lucide="lock-open" class="w-4 h-4 mr-1.5"></i>Hủy chốt</button>
+                <button onclick="exportTong()" class="px-3 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 flex items-center"><i data-lucide="file-spreadsheet" class="w-4 h-4 mr-1.5"></i>Excel toàn viện</button>
+                <button onclick="exportPhieu()" class="px-3 py-2 bg-green-700 text-white rounded-lg text-sm hover:bg-green-800 flex items-center"><i data-lucide="files" class="w-4 h-4 mr-1.5"></i>Excel phiếu lương</button>
+                <button onclick="printPhieu()" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 flex items-center"><i data-lucide="printer" class="w-4 h-4 mr-1.5"></i>In phiếu lương</button>
+            </div>
+        </div>
+
+        <div id="warn-box"></div>
+        <div id="cards" class="grid grid-cols-2 lg:grid-cols-5 gap-3"></div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="overflow-auto" style="max-height: calc(100vh - 330px)">
+                <table id="luong-table" class="w-full text-xs">
+                    <thead class="bg-slate-100 text-slate-600 uppercase text-[10px]">
+                        <tr>
+                            <th class="text-left bg-slate-100">STT</th><th class="text-left bg-slate-100 min-w-[160px]">Họ tên / Chức vụ</th>
+                            <th class="bg-slate-100">HS lương</th><th class="bg-slate-100">PC CV</th>
+                            <th class="bg-slate-100">Lương + PC<br>theo lương</th>
+                            <th class="bg-slate-100">Công<br>chuẩn</th><th class="bg-slate-100">Công<br>hưởng</th>
+                            <th class="bg-red-50 text-red-700">Nghỉ KL /<br>không LD</th><th class="bg-orange-50 text-orange-700">Ốm / Thai<br>sản (BHXH)</th>
+                            <th class="bg-red-50 text-red-700">Tiền trừ<br>ngày nghỉ</th>
+                            <th class="bg-slate-100">Tiền<br>trực</th><th class="bg-slate-100">Tiền<br>ăn</th><th class="bg-slate-100">Truy lĩnh /<br>Thưởng (+)</th>
+                            <th class="bg-slate-100">Tổng<br>thu nhập</th>
+                            <th class="bg-slate-100">BHXH,YT,TN<br>(NLĐ)</th><th class="bg-slate-100">Công<br>đoàn</th><th class="bg-slate-100">Khấu trừ<br>khác (−)</th>
+                            <th class="bg-emerald-50 text-emerald-800">Thực lĩnh</th><th class="bg-slate-100 text-left min-w-[160px]">Ghi chú</th>
+                        </tr>
+                    </thead>
+                    <tbody id="luong-tbody"><tr><td colspan="19" class="p-8 text-center text-slate-400 italic">Chọn tháng rồi bấm "Tính lương".</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+        <p class="text-xs text-slate-500">Bấm vào tên nhân viên để xem phiếu lương chi tiết và các ngày bị trừ. Ô "Truy lĩnh" và "Khấu trừ khác" sửa trực tiếp được khi bảng lương chưa chốt.</p>
+    </main>
+
+    <!-- MODAL PHIẾU LƯƠNG -->
+    <div id="phieu-modal" class="hidden fixed inset-0 bg-slate-900/60 z-[85] flex items-center justify-center p-2 md:p-4 no-print">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl modal-container overflow-hidden">
+            <div class="px-4 py-3 border-b bg-slate-50 flex justify-between items-center shrink-0">
+                <h3 class="font-bold text-slate-800 flex items-center"><i data-lucide="receipt" class="w-5 h-5 mr-2"></i>Phiếu lương</h3>
+                <div class="flex gap-2">
+                    <button onclick="printPhieu(currentPhieu)" class="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg flex items-center"><i data-lucide="printer" class="w-4 h-4 mr-1"></i>In</button>
+                    <button onclick="document.getElementById('phieu-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+            <div id="phieu-body" class="overflow-y-auto p-5"></div>
+        </div>
+    </div>
+
+    <!-- MODAL QUY TẮC -->
+    <div id="rules-modal" class="hidden fixed inset-0 bg-slate-900/60 z-[85] flex items-center justify-center p-2 md:p-4 no-print">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-4xl modal-container overflow-hidden">
+            <div class="px-4 py-3 border-b bg-slate-50 flex justify-between items-center shrink-0">
+                <h3 class="font-bold text-slate-800 flex items-center"><i data-lucide="settings-2" class="w-5 h-5 mr-2"></i>Quy tắc tính lương từ chấm công</h3>
+                <button onclick="document.getElementById('rules-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div id="rules-body" class="overflow-y-auto p-5 flex-1"></div>
+            <div class="px-4 py-3 border-t bg-slate-50 flex justify-between items-center shrink-0">
+                <button onclick="resetRules()" class="px-3 py-2 text-sm text-slate-600 hover:underline">Khôi phục mặc định</button>
+                <div class="flex gap-2">
+                    <button onclick="document.getElementById('rules-modal').classList.add('hidden')" class="px-4 py-2 text-sm bg-slate-200 rounded-lg">Đóng</button>
+                    <button onclick="saveRules()" class="px-4 py-2 text-sm bg-medical-600 text-white rounded-lg hover:bg-medical-700 shadow flex items-center"><i data-lucide="save" class="w-4 h-4 mr-2"></i>Lưu quy tắc</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="print-area"></div>
+
+    <!-- ===================== FOOTER ===================== -->
+    <footer class="no-print shrink-0 w-full bg-[#37424a] text-slate-300 font-sans text-[11px] border-t-2 border-teal-500">
+        <div class="w-full px-4 py-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                <span class="font-bold text-teal-400 uppercase">BVĐKKV Cầu Ngang</span>
+                <span class="hidden lg:inline">Số 34 Nguyễn Trí Tài, ấp Minh Thuận A, Xã Cầu Ngang, Tỉnh Vĩnh Long</span>
+                <span class="hidden md:inline">ĐT: 0294 3725209</span>
+                <span class="hidden md:inline">Email: bvdkcaungang@gmail.com</span>
+            </div>
+            <div class="text-slate-400">
+                Phần mềm nội bộ do Phòng CNTT phát triển &middot; &copy; 2026 Designed by Quốc Huy
+            </div>
+        </div>
+    </footer>
+    <!-- =================== HẾT FOOTER =================== -->
+
+    <script>
+        // =====================================================================
+        // TIỆN ÍCH CHUNG
+        // =====================================================================
+        let currentUser = null, confirmActionFn = null;
+        const $ = id => document.getElementById(id);
+        const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const icons = () => { try { lucide.createIcons(); } catch (e) { } };
+        const money = n => Math.round(n || 0).toLocaleString('vi-VN');
+        const r0 = n => Math.round(n || 0);
+        const fmtN = n => (Math.round((n || 0) * 100) / 100).toString().replace('.', ',');
+        function showGlobalLoading(t) { $('loading-text').textContent = t || 'Đang xử lý...'; $('global-loading').classList.remove('hidden'); }
+        function hideGlobalLoading() { $('global-loading').classList.add('hidden'); }
+        function showToast(message, type = 'success') {
+            const c = $('toast-container'); const t = document.createElement('div');
+            const bg = type === 'error' ? 'bg-red-600' : (type === 'warning' ? 'bg-orange-500' : 'bg-emerald-600');
+            t.className = `${bg} text-white px-4 py-3 rounded-lg shadow-lg flex items-center fade-in transition-opacity duration-300`;
+            t.innerHTML = `<i data-lucide="${type === 'error' ? 'alert-circle' : 'check-circle'}" class="w-5 h-5 mr-2"></i><span></span>`;
+            t.querySelector('span').textContent = message; c.appendChild(t); icons();
+            setTimeout(() => { t.classList.add('opacity-0'); setTimeout(() => t.remove(), 300); }, 3500);
+        }
+        function showConfirmModal(title, desc, fn) { $('confirm-modal-title').textContent = title; $('confirm-modal-desc').innerText = desc; confirmActionFn = fn; $('custom-confirm-modal').classList.remove('hidden'); }
+        function closeConfirmModal() { $('custom-confirm-modal').classList.add('hidden'); confirmActionFn = null; }
+        function executeConfirmAction() { const fn = confirmActionFn; closeConfirmModal(); if (fn) fn(); }
+        const foldVN = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+        function ymd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+        function toDate(v, end) {
+            if (!v) return end ? new Date(2100, 0, 1) : new Date(1900, 0, 1);
+            let s = String(v).trim().split('T')[0].replace(/\//g, '-'); const p = s.split('-');
+            if (p.length === 3) { if (p[0].length === 4) return new Date(+p[0], +p[1] - 1, +p[2]); return new Date(+p[2] < 100 ? +p[2] + 2000 : +p[2], +p[1] - 1, +p[0]); }
+            const d = new Date(v); return isNaN(d) ? (end ? new Date(2100, 0, 1) : new Date(1900, 0, 1)) : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        }
+        async function fetchAll(table, select = '*', apply) {
+            let all = [], from = 0;
+            for (let i = 0; i < 20; i++) {
+                let q = _supabase.from(table).select(select).range(from, from + 999); if (apply) q = apply(q);
+                const { data, error } = await q; if (error) throw error;
+                if (!data || !data.length) break; all.push(...data); if (data.length < 1000) break; from += 1000;
+            }
+            return all;
+        }
+        async function logActivity(action, details = '') {
+            if (!currentUser) return;
+            try {
+                await _supabase.from('LichSuThaoTac').insert({ ID: 'LOG_' + Date.now(), ThoiGian: new Date().toLocaleString('vi-VN'), TaiKhoan: currentUser.HoTen, VaiTro: currentUser.Role === 'Admin_KHTH' ? 'Admin' : 'Khoa', HanhDong: action, ChiTiet: details });
+            } catch (e) { }
+        }
+        function canAccess() {
+            if (!currentUser) return false;
+            if (currentUser.Role === 'Admin_KHTH') return true;
+            if (currentUser.Role !== 'Admin_Khoa') return false;
+            return (currentUser.KhoaList || []).some(k => { const f = foldVN(k).replace(/[^a-z]/g, ''); return f.includes('tochuchanhchanh') || f.includes('tochuchanhchinh') || f === 'tchc'; });
+        }
+
+        // =====================================================================
+        // KÝ HIỆU CHẤM CÔNG (đồng bộ với chamcong.html) & QUY TẮC MẶC ĐỊNH
+        // =====================================================================
+        const HALF_DAY = ['-', 'RT/2', 'RT12', 'P/2', 'NB/2', 'NBL/2', 'Ô/2', 'CÔ/2', 'H/2', 'CT/2', 'LT/2', 'L/2', 'O/2', 'LK/2', 'LLK/2', 'KL/2', 'PT/2', 'PC/2', 'O^/2'];
+        // Ký hiệu gốc (bản /2 dùng chung quy tắc với bản đầy đủ)
+        const SYMBOLS = [
+            ['+', 'Làm nguyên ngày'], ['-', 'Làm 1 buổi'], ['T24', 'Trực 24/24'], ['T12N', 'Trực 12/24 ngày'], ['T12D', 'Trực 12/24 đêm'],
+            ['RT', 'Ra trực'], ['RT12', 'Ra trực 12h'], ['P', 'Nghỉ phép'], ['NB', 'Nghỉ bù'], ['NBL', 'Nghỉ bù lễ'], ['L', 'Nghỉ lễ, tết'],
+            ['LK', 'Nghỉ tết dân tộc'], ['LT', 'Làm thêm (+nghỉ bù)'], ['LLK', 'Làm thêm lễ dân tộc'], ['H', 'Đi học'], ['CT', 'Công tác'],
+            ['PT', 'Nghỉ phép tang'], ['PC', 'Nghỉ phép cưới'],
+            ['Ô', 'Nghỉ ốm'], ['CÔ', 'Con ốm mẹ nghỉ'], ['HS', 'Nghỉ hộ sản / thai sản'],
+            ['O', 'Nghỉ không lý do'], ['KL', 'Nghỉ không lương']
+        ];
+        const XU_LY = { HUONG: 'Hưởng lương', TRU: 'Trừ lương', BHXH: 'BHXH chi trả (BV không trả lương)' };
+        const DEFAULT_RULES = {
+            congChuan: 'T2-T6', congCoDinh: 22,
+            kyHieu: { '+': 'HUONG', '-': 'HUONG', T24: 'HUONG', T12N: 'HUONG', T12D: 'HUONG', RT: 'HUONG', RT12: 'HUONG', P: 'HUONG', NB: 'HUONG', NBL: 'HUONG', L: 'HUONG', LK: 'HUONG', LT: 'HUONG', LLK: 'HUONG', H: 'HUONG', CT: 'HUONG', PT: 'HUONG', PC: 'HUONG', 'Ô': 'BHXH', 'CÔ': 'BHXH', HS: 'BHXH', O: 'TRU', KL: 'TRU' },
+            loaiBHXH: { 'Ô': 'OM', 'CÔ': 'OM', HS: 'THAISAN' },
+            tyLeBH: 10.5, nguongKhongDongBH: 14, congDoan: true, tyLeCongDoan: 1,
+            bhxhOm: 75, bhxhThaiSan: 100, bhxhChia: 24,
+            // Tiền trực lấy từ Phiếu bồi dưỡng trực (congtruc.html) đã được TCKT chốt
+            tienAn: 0,                // đồng / 1 ngày trực
+            nguonTienAn: 'PHIEU'      // PHIEU: số đêm trên phiếu trực đã chốt | CHAMCONG: số T24 + T12 trên bảng chấm công
+        };
+        const baseSym = s => { let u = String(s || '').trim().toUpperCase().replace(/^O\^/, 'Ô'); if (u.endsWith('/2')) u = u.slice(0, -2); return u; };
+        const symWeight = s => { const u = String(s || '').trim().toUpperCase(); return HALF_DAY.includes(u) || u.endsWith('/2') ? 0.5 : 1; };
+        function parseShifts(raw) {
+            if (!raw) return [];
+            if (String(raw).includes(';')) return String(raw).split(';').map(s => s.trim()).filter(Boolean);
+            const parts = String(raw).split('/'), out = [];
+            parts.forEach(p => { p = p.trim(); if (p === '2' && out.length) out[out.length - 1] += '/2'; else if (p) out.push(p); });
+            return out;
+        }
+
+        // =====================================================================
+        // DỮ LIỆU
+        // =====================================================================
+        const DB = { khoa: [], users: [], hoso: {}, chucVu: [], cdnn: [], cfg: { HangBenhVien: '2', LuongCoSo: '2530000' }, ngayLe: [], rules: null };
+        let BL = null;            // bản ghi BangLuong đang mở
+        let ROWS = [];            // kết quả tính
+        let ADJ = {};             // điều chỉnh tay: { MaNV: {TruyLinh, KhauTru, GhiChu} }
+        let BCC_STATUS = [];      // trạng thái bảng chấm công từng khoa
+        let currentPhieu = null;
+
+        async function loadBase() {
+            const [khoa, users, hs, cv, cd, cf, le] = await Promise.all([
+                _supabase.from('KhoaPhong').select('*'), fetchAll('NhanVien'), fetchAll('HoSoNhanVien'),
+                _supabase.from('DM_ChucVu').select('*'), _supabase.from('DM_ChucDanhNN').select('*'),
+                _supabase.from('CauHinhHeThong').select('*'), _supabase.from('NgayLe').select('*')
+            ]);
+            [khoa, cv, cd, cf].forEach(r => { if (r.error) throw r.error; });
+            DB.khoa = (khoa.data || []).map(k => ({ ...k, MaKhoa: String(k.MaKhoa).trim() }));
+            DB.users = users.map(u => ({ ...u, MaNV: String(u.MaNV).trim(), MaKhoa: u.MaKhoa ? String(u.MaKhoa).trim() : '' }));
+            DB.hoso = {}; hs.forEach(r => { DB.hoso[String(r.MaNV).trim()] = r; });
+            DB.chucVu = cv.data || []; DB.cdnn = cd.data || []; DB.ngayLe = le.data || [];
+            (cf.data || []).forEach(r => { DB.cfg[r.Khoa] = r.GiaTri; });
+            let rules = {}; try { rules = JSON.parse(DB.cfg.QuyTacLuong || '{}'); } catch (e) { }
+            DB.rules = mergeRules(rules);
+        }
+        function mergeRules(r) {
+            const d = JSON.parse(JSON.stringify(DEFAULT_RULES));
+            return { ...d, ...r, kyHieu: { ...d.kyHieu, ...(r.kyHieu || {}) }, loaiBHXH: { ...d.loaiBHXH, ...(r.loaiBHXH || {}) } };
+        }
+
+        // =====================================================================
+        // SẮP XẾP: Ban Giám đốc → Phòng → Khoa; trong đơn vị theo chức vụ (giống QuanLyNV.html)
+        // =====================================================================
+        const findCV = ma => DB.chucVu.find(c => c.MaChucVu === ma);
+        const findCD = ma => DB.cdnn.find(c => c.MaCDNN === ma);
+        const loaiDonVi = ten => { const f = foldVN(ten).trim(); return /^ban giam doc/.test(f) ? 0 : /^phong/.test(f) ? 1 : /^khoa/.test(f) ? 2 : 3; };
+        const khoaChinh = u => (u.MaKhoa || '').split(',').map(x => x.trim()).filter(Boolean)[0] || '';
+        function donVi(u) {
+            const hs = DB.hoso[u.MaNV] || {}, ma = khoaChinh(u), k = DB.khoa.find(x => x.MaKhoa === ma), ten = k ? k.TenKhoa : '';
+            if (['GD', 'PGD'].includes(hs.MaChucVu) || ma === 'BGD' || (ten && loaiDonVi(ten) === 0)) return { key: '__BGD', ten: 'Ban Giám đốc', rank: [0, 0, ''] };
+            if (!k) return { key: ma || '__NONE', ten: ma || 'Chưa gán khoa / phòng', rank: [9, 0, foldVN(ma)] };
+            const tt = (k.ThuTu !== undefined && k.ThuTu !== null && k.ThuTu !== '' && !isNaN(+k.ThuTu)) ? +k.ThuTu : 9999;
+            return { key: ma, ten, rank: [loaiDonVi(ten), tt, foldVN(ten)] };
+        }
+        function sortKey(u) {
+            const hs = DB.hoso[u.MaNV] || {}, cv = findCV(hs.MaChucVu), cd = findCD(hs.MaCDNN), dv = donVi(u);
+            const p = foldVN(u.HoTen).trim().split(/\s+/); const ten = (p.pop() || '') + ' ' + p.join(' ');
+            return [...dv.rank, cv && cv.MaChucVu !== 'KHONG' ? (cv.ThuTu ?? 50) : 99, cd ? (+cd.ThuTu || 0) : 9999, ten, u.MaNV];
+        }
+        function cmpKey(a, b) { for (let i = 0; i < a.length; i++) { if (a[i] === b[i]) continue; if (typeof a[i] === 'number' && typeof b[i] === 'number') return a[i] - b[i]; return String(a[i]) < String(b[i]) ? -1 : 1; } return 0; }
+
+        // =====================================================================
+        // TÍNH LƯƠNG
+        // =====================================================================
+        const hangKey = () => ({ DB: 'HS_DacBiet', '1': 'HS_Hang1', '2': 'HS_Hang2', '3': 'HS_Hang3', '4': 'HS_Hang4' }[DB.cfg.HangBenhVien] || 'HS_Hang2');
+        function isLe(dateStr) { return DB.ngayLe.some(l => l.Ngay === dateStr && !String(l.dantoc || '').trim()); }
+        function workDays(y, m, from, to) {
+            // Ngày công chuẩn trong khoảng [from, to] của tháng m/y
+            const R = DB.rules; const n = new Date(y, m, 0).getDate();
+            if (R.congChuan === 'CO_DINH') {
+                let inRange = 0; for (let d = 1; d <= n; d++) { const dt = new Date(y, m - 1, d); if (dt >= from && dt <= to) inRange++; }
+                return R.congCoDinh * inRange / n;
+            }
+            let c = 0;
+            for (let d = 1; d <= n; d++) {
+                const dt = new Date(y, m - 1, d), w = dt.getDay();
+                if (dt < from || dt > to) continue;
+                if (w === 0 || (w === 6 && R.congChuan === 'T2-T6')) continue;
+                c++;
+            }
+            return c;
+        }
+
+        // Gộp dữ liệu chấm công của mọi khoa trong tháng: { MaNV: { days: {d: val}, khoa: Set, status: Set } }
+        function mergeChamCong(rows) {
+            const order = { 'Đã duyệt': 0, 'Chờ duyệt': 1, 'Trả lại': 2, 'Nháp': 3 };
+            rows.sort((a, b) => (order[a.TrangThai] ?? 9) - (order[b.TrangThai] ?? 9));
+            const out = {};
+            rows.forEach(b => {
+                let data; try { data = typeof b.DuLieu === 'string' ? JSON.parse(b.DuLieu) : b.DuLieu; } catch (e) { return; }
+                if (!data) return;
+                Object.keys(data).forEach(nv => {
+                    const key = String(nv).trim(); const o = out[key] = out[key] || { days: {}, khoa: new Set(), status: new Set(), note: [] };
+                    o.khoa.add(b.MaKhoa); o.status.add(b.TrangThai || 'Nháp');
+                    if (data[nv].note) o.note.push(data[nv].note);
+                    Object.entries(data[nv].days || {}).forEach(([d, v]) => { if (v && !o.days[d]) o.days[d] = String(v).trim(); });
+                });
+            });
+            return out;
+        }
+
+        function tinhMotNguoi(u, cc, y, m) {
+            const R = DB.rules, hs = DB.hoso[u.MaNV] || {}, LCS = +DB.cfg.LuongCoSo || 0, n = new Date(y, m, 0).getDate();
+            const notes = [];
+            // Thành phần lương (giống trang Quản lý nhân viên)
+            const hsl = +hs.HeSoLuong || 0;
+            const cvObj = findCV(hs.MaChucVu);
+            const pccv = (hs.PC_ChucVu === null || hs.PC_ChucVu === undefined || hs.PC_ChucVu === '') ? (cvObj ? (+cvObj[hangKey()] || 0) : 0) : +hs.PC_ChucVu;
+            const vkHs = hsl * (+hs.PC_VuotKhung || 0) / 100;
+            const pt = (hs.PhanTramHuong === null || hs.PhanTramHuong === undefined || hs.PhanTramHuong === '') ? 100 : +hs.PhanTramHuong;
+            const bl = +hs.HeSoChenhLechBaoLuu || 0;
+            const c = {
+                luong: hsl * LCS * pt / 100, chucVu: pccv * LCS, vuotKhung: vkHs * LCS, baoLuu: bl * LCS,
+                uuDai: (hsl * pt / 100 + pccv + vkHs) * LCS * (+hs.PC_UuDaiNghe || 0) / 100,
+                trachNhiem: (+hs.PC_TrachNhiem || 0) * LCS, docHai: (+hs.PC_DocHai || 0) * LCS, khuVuc: (+hs.PC_KhuVuc || 0) * LCS
+            };
+            const theoLuong = Object.values(c).reduce((s, v) => s + v, 0);
+            const pcKhac = +hs.PC_Khac || 0;
+            if (!hsl) notes.push('Chưa có hệ số lương trong hồ sơ');
+
+            // Thời gian làm việc trong tháng (vào làm / nghỉ việc giữa tháng)
+            const first = new Date(y, m - 1, 1), last = new Date(y, m - 1, n);
+            const join = toDate(u.NgayVaoLam, false), leave = toDate(u.NgayNghi, true);
+            const from = join > first ? join : first;
+            const to = (u.NgayNghi && leave <= last) ? new Date(leave.getFullYear(), leave.getMonth(), leave.getDate() - 1) : last;
+            const chuan = workDays(y, m, first, last);
+            const chuanCaNhan = workDays(y, m, from, to);
+            const ngoaiThoiGian = Math.max(0, chuan - chuanCaNhan);
+            if (ngoaiThoiGian > 0) notes.push(join > first ? `Vào làm ${ymd(join).split('-').reverse().join('/')}` : `Nghỉ việc ${ymd(leave).split('-').reverse().join('/')}`);
+
+            // Đếm ký hiệu
+            const dem = {}; let nTru = 0, nBHXH = 0, nOm = 0, nThaiSan = 0, congHuong = 0;
+            const ngayTru = [], ngayBHXH = [], laKyHieu = new Set();
+            const truc = { T24_thuong: 0, T24_nghi: 0, T24_le: 0, T12: 0 };
+            if (!cc) notes.push('Không có dữ liệu chấm công');
+            else {
+                if (![...cc.status].every(s => s === 'Đã duyệt')) notes.push('Bảng chấm công chưa duyệt');
+                for (let d = 1; d <= n; d++) {
+                    const raw = cc.days[d]; if (!raw) continue;
+                    const ds = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, w = new Date(y, m - 1, d).getDay();
+                    parseShifts(raw).forEach(s => {
+                        const b = baseSym(s), wt = symWeight(s), xl = R.kyHieu[b];
+                        dem[b] = (dem[b] || 0) + wt;
+                        if (!xl) { laKyHieu.add(s); return; }
+                        if (xl === 'TRU') { nTru += wt; ngayTru.push(`${d}/${m} (${s})`); }
+                        else if (xl === 'BHXH') { nBHXH += wt; ngayBHXH.push(`${d}/${m} (${s})`); if (R.loaiBHXH[b] === 'THAISAN') nThaiSan += wt; else nOm += wt; }
+                        else if (!['T24', 'T12N', 'T12D'].includes(b)) congHuong += wt;
+                        if (b === 'T24') { if (isLe(ds)) truc.T24_le++; else if (w === 0 || w === 6) truc.T24_nghi++; else truc.T24_thuong++; }
+                        if (b === 'T12N' || b === 'T12D') truc.T12++;
+                    });
+                }
+                if (laKyHieu.size) notes.push('Ký hiệu chưa có quy tắc: ' + [...laKyHieu].join(', '));
+            }
+
+            const luongNgay = chuan ? theoLuong / chuan : 0;
+            const tienNgoai = luongNgay * ngoaiThoiGian;
+            const tienTru = luongNgay * nTru;
+            const tienBHXH = luongNgay * nBHXH;
+            const pcKhacThuc = chuan ? pcKhac * chuanCaNhan / chuan : 0;
+            // Tiền trực: từ Phiếu bồi dưỡng trực đã chốt
+            const tp = TRUC.byNV[u.MaNV] || { tien: 0, dem: 0, chiTiet: [], chuaChot: [] };
+            const tienTruc = tp.tien;
+            if (tp.chuaChot.length) notes.push('Phiếu trực chưa chốt: ' + tp.chuaChot.join(', '));
+            // Tiền ăn: trực bao nhiêu ngày thì bấy nhiêu ngày tiền ăn
+            const soNgayAn = R.nguonTienAn === 'CHAMCONG' ? (truc.T24_thuong + truc.T24_nghi + truc.T24_le + truc.T12) : tp.dem;
+            const tienAn = soNgayAn * (+R.tienAn || 0);
+            const adj = ADJ[u.MaNV] || {};
+            const truyLinh = +adj.TruyLinh || 0, khauTru = +adj.KhauTru || 0;
+
+            const tongThuNhap = theoLuong + pcKhacThuc - tienNgoai - tienTru - tienBHXH + tienTruc + tienAn + truyLinh;
+            // Bảo hiểm phần người lao động trên lương đóng BHXH (lương + PC chức vụ + vượt khung + bảo lưu)
+            const luongDongBH = c.luong + c.chucVu + c.vuotKhung + c.baoLuu;
+            const ngayKhongLuong = nTru + nBHXH + ngoaiThoiGian;
+            const khongDongBH = ngayKhongLuong >= (+R.nguongKhongDongBH || 14);
+            if (khongDongBH) notes.push(`Nghỉ không hưởng lương ${fmtN(ngayKhongLuong)} ngày: không đóng BH tháng này`);
+            const baoHiem = khongDongBH ? 0 : luongDongBH * (+R.tyLeBH || 0) / 100;
+            const congDoan = (R.congDoan && (hs.CongDoan === true || String(hs.CongDoan).toUpperCase() === 'TRUE') && !khongDongBH) ? luongDongBH * (+R.tyLeCongDoan || 0) / 100 : 0;
+            const thucLinh = tongThuNhap - baoHiem - congDoan - khauTru;
+            const bhxhUocTinh = (+R.bhxhChia ? luongDongBH / +R.bhxhChia : 0) * (nOm * (+R.bhxhOm || 0) + nThaiSan * (+R.bhxhThaiSan || 0)) / 100;
+
+            const dv = donVi(u);
+            return {
+                MaNV: u.MaNV, HoTen: u.HoTen, DonVi: dv.ten, DonViKey: dv.key, KhoaChamCong: cc ? [...cc.khoa].join(', ') : '',
+                ChucVu: cvObj && cvObj.MaChucVu !== 'KHONG' ? cvObj.TenChucVu : '', ChucDanh: (findCD(hs.MaCDNN) || {}).TenCDNN || '',
+                HSL: hsl, PCCV: pccv, VK: +hs.PC_VuotKhung || 0, UuDai: +hs.PC_UuDaiNghe || 0, LCS, ...Object.fromEntries(Object.entries(c).map(([k, v]) => ['c_' + k, r0(v)])),
+                TheoLuong: r0(theoLuong), PCKhac: r0(pcKhacThuc), Chuan: chuan, ChuanCaNhan: chuanCaNhan, NgoaiThoiGian: ngoaiThoiGian, CongHuong: congHuong,
+                NTru: nTru, NBHXH: nBHXH, NOm: nOm, NThaiSan: nThaiSan, LuongNgay: r0(luongNgay),
+                TienNgoai: r0(tienNgoai), TienTru: r0(tienTru), TienBHXH: r0(tienBHXH), Truc: truc, TienTruc: r0(tienTruc), DemTruc: tp.dem, ChiTietTruc: tp.chiTiet, SoNgayAn: soNgayAn, DonGiaAn: +R.tienAn || 0, TienAn: r0(tienAn),
+                TruyLinh: r0(truyLinh), KhauTru: r0(khauTru), GhiChuTay: adj.GhiChu || '',
+                TongThuNhap: r0(tongThuNhap), LuongDongBH: r0(luongDongBH), BaoHiem: r0(baoHiem), CongDoan: r0(congDoan), ThucLinh: r0(thucLinh),
+                BHXHUocTinh: r0(bhxhUocTinh), Dem: dem, NgayTru: ngayTru, NgayBHXH: ngayBHXH, CanhBao: notes,
+                _sort: sortKey(u)
+            };
+        }
+
+        // =====================================================================
+        // TIỀN TRỰC TỪ PHIẾU BỒI DƯỠNG TRỰC (cùng cách tính với congtruc.html)
+        // Chỉ lấy phiếu có TrangThai = 'Đã chốt'
+        // =====================================================================
+        let TRUC = { byNV: {}, phieu: [] };
+        function giaMacDinh(raw) {
+            const d = { normWd: 65000, normWe: 84500, normHol: 117000, emWd: 48750, emWe: 63375, emHol: 87750, em24Wd: 97500, em24We: 126750, em24Hol: 175500 };
+            if (!raw || !raw.id) return d;
+            const g = (a, b, k) => raw[a] ?? raw[b] ?? d[k];
+            return { normWd: g('normwd', 'normWd', 'normWd'), normWe: g('normwe', 'normWe', 'normWe'), normHol: g('normhol', 'normHol', 'normHol'),
+                emWd: g('emwd', 'emWd', 'emWd'), emWe: g('emwe', 'emWe', 'emWe'), emHol: g('emhol', 'emHol', 'emHol'),
+                em24Wd: g('em24wd', 'em24Wd', 'em24Wd'), em24We: g('em24we', 'em24We', 'em24We'), em24Hol: g('em24hol', 'em24Hol', 'em24Hol') };
+        }
+        function ngayStr(v) { const d = toDate(v, false); return ymd(d); }
+        function tinhTienTruc(m, y, shifts, phieus, giaRaw, ngayLeRaw) {
+            const gia = giaMacDinh(giaRaw);
+            // Ngày lễ dùng cho tiền trực: bỏ lễ dân tộc (giống congtruc.html)
+            const leTruc = (ngayLeRaw || []).filter(l => {
+                const ten = String(l.Ten || l.MoTa || '').toLowerCase(), loai = String(l.Loai || '').toLowerCase();
+                return !ten.includes('dân tộc') && !loai.includes('khơ-me') && !loai.includes('dân tộc');
+            }).map(l => ngayStr(l.Ngay));
+            const out = { byNV: {}, phieu: [] };
+            // Bỏ ca ban ngày / hành chính / chào cờ / đóng dấu (không phải ca trực, giống congtruc.html)
+            const laCaTruc = s => {
+                const pc = String(s.PhanCa || '24h').toLowerCase().trim(), tenCa = String(s.TenCa || '').toLowerCase().trim();
+                return !(pc === 'ngày' || pc === 'ngay' || ['chào cờ', 'chao co', 'đóng dấu', 'dong dau', 'hành chính', 'hc'].some(x => tenCa.includes(x)));
+            };
+            shifts = shifts.filter(laCaTruc);
+            const khoaCoTruc = [...new Set(shifts.map(s => String(s.MaKhoa).trim()))];
+            khoaCoTruc.forEach(maKhoa => {
+                const k = DB.khoa.find(x => x.MaKhoa === maKhoa), tenKhoa = k ? k.TenKhoa : maKhoa;
+                const phieu = phieus.find(p => String(p.MaKhoa).trim() === maKhoa && +p.Thang === m && +p.Nam === y);
+                let st = phieu ? phieu.TrangThai : 'Nháp';
+                if (st === 'Chờ duyệt') st = 'Chờ KHTH duyệt'; if (st === 'Đã duyệt') st = 'Chờ TCKT chốt';
+                const daChot = st === 'Đã chốt';
+                out.phieu.push({ MaKhoa: maKhoa, TenKhoa: tenKhoa, TrangThai: st, DaChot: daChot });
+                let saved = {}; try { const g = phieu ? JSON.parse(phieu.GhiChu || '{}') : {}; saved = g.rates || {}; } catch (e) { }
+                const upMa = maKhoa.toUpperCase(), upTen = String(tenKhoa).toUpperCase();
+                const capCuu = (upMa === 'HSCC' || upMa.includes('CẤP CỨU') || upTen.includes('CẤP CỨU') || upTen === 'HỒI SỨC CẤP CỨU' || upTen === 'HSCC') && !upTen.includes('GÂY MÊ') && !upMa.includes('GMHS');
+                const nhom = {};
+                shifts.filter(s => String(s.MaKhoa).trim() === maKhoa).forEach(s => {
+                    const pc = String(s.PhanCa || '24h').toLowerCase().trim();
+                    const pcKey = (pc === 'đêm' || pc === 'dem') ? 'Đêm' : '24h';
+                    const key = String(s.MaNV).trim() + '_' + pcKey;
+                    const g = nhom[key] = nhom[key] || { maNV: String(s.MaNV).trim(), pcKey, wd: new Set(), we: new Set(), hol: new Set() };
+                    const ds = ngayStr(s.NgayTruc), d = toDate(s.NgayTruc, false), w = d.getDay();
+                    if (leTruc.includes(ds)) g.hol.add(d.getDate()); else if (w === 0 || w === 6) g.we.add(d.getDate()); else g.wd.add(d.getDate());
+                });
+                Object.entries(nhom).forEach(([key, g]) => {
+                    const loai = g.pcKey === 'Đêm' ? 'em12' : (capCuu ? 'em24' : 'norm');
+                    const def = loai === 'em12' ? [gia.emWd, gia.emWe, gia.emHol] : loai === 'em24' ? [gia.em24Wd, gia.em24We, gia.em24Hol] : [gia.normWd, gia.normWe, gia.normHol];
+                    const o = out.byNV[g.maNV] = out.byNV[g.maNV] || { tien: 0, dem: 0, chiTiet: [], chuaChot: [] };
+                    if (!daChot) { if (!o.chuaChot.includes(tenKhoa)) o.chuaChot.push(tenKhoa); return; }
+                    ['wd', 'we', 'hol'].forEach((c, i) => {
+                        const n = saved[`${key}_${c}_n`] !== undefined ? (parseInt(saved[`${key}_${c}_n`]) || 0) : g[c].size;
+                        const rate = saved[`${key}_${c}`] !== undefined ? (parseInt(saved[`${key}_${c}`]) || 0) : (+def[i] || 0);
+                        if (!n) return;
+                        o.tien += n * rate; o.dem += n;
+                        o.chiTiet.push({ khoa: tenKhoa, loai: g.pcKey === 'Đêm' ? 'Trực 12/24 đêm' : (capCuu ? 'Trực 24/24 CC' : 'Trực 24/24'), nhom: ['Ngày thường', 'T7, CN', 'Lễ, Tết'][i], dem: n, gia: rate });
+                    });
+                });
+            });
+            return out;
+        }
+
+        async function loadMonth() {
+            const m = +$('sel-month').value, y = +$('sel-year').value;
+            showGlobalLoading('Đang tải chấm công và hồ sơ lương...');
+            try {
+                await loadBase();
+                const dauThang = `${y}-${String(m).padStart(2, '0')}-01`, cuoiThang = `${y}-${String(m).padStart(2, '0')}-31`;
+                const [bccRows, blRes, shifts, phieus, giaRes] = await Promise.all([
+                    fetchAll('BangChamCong', 'MaBang, MaKhoa, Thang, Nam, TrangThai, DuLieu', q => q.eq('Thang', m).eq('Nam', y)),
+                    _supabase.from('BangLuong').select('*').eq('MaBangLuong', `BL_${m}_${y}`).maybeSingle(),
+                    fetchAll('ChiTietLichTruc', '*', q => q.gte('NgayTruc', dauThang).lte('NgayTruc', cuoiThang)),
+                    fetchAll('PhieuBoiDuong', '*', q => q.eq('Nam', y)),
+                    _supabase.from('CauHinhGia').select('*')
+                ]);
+                TRUC = tinhTienTruc(m, y, shifts, phieus, (giaRes.data || [])[0], DB.ngayLe);
+                if (blRes.error && blRes.error.code !== 'PGRST116') throw blRes.error;
+                BL = blRes.data || null;
+                BCC_STATUS = bccRows.map(b => ({ MaKhoa: b.MaKhoa, TrangThai: b.TrangThai || 'Nháp' }));
+                const blData = BL ? (typeof BL.DuLieu === 'string' ? JSON.parse(BL.DuLieu) : BL.DuLieu) || {} : {};
+                ADJ = blData.adj || {};
+                if (BL && BL.TrangThai === 'Đã chốt') {
+                    ROWS = blData.rows || [];
+                    if (BL.CauHinh) { const ch = typeof BL.CauHinh === 'string' ? JSON.parse(BL.CauHinh) : BL.CauHinh; if (ch.rules) DB.rules = mergeRules(ch.rules); }
+                } else {
+                    const cc = mergeChamCong(bccRows);
+                    const first = new Date(y, m - 1, 1), last = new Date(y, m, 0);
+                    const list = DB.users.filter(u => u.ChucDanh !== 'Quản lý' && toDate(u.NgayVaoLam, false) <= last && toDate(u.NgayNghi, true) > first);
+                    ROWS = list.map(u => tinhMotNguoi(u, cc[u.MaNV], y, m)).sort((a, b) => cmpKey(a._sort, b._sort));
+                }
+                fillKhoaFilter(); render();
+            } catch (err) {
+                console.error(err);
+                showToast('Không tải được dữ liệu: ' + (err.message || err), 'error');
+            } finally { hideGlobalLoading(); }
+        }
+
+        function recalcOne(maNV) {
+            const r = ROWS.find(x => x.MaNV === maNV); if (!r || isLocked()) return;
+            const adj = ADJ[maNV] || {};
+            r.TruyLinh = r0(+adj.TruyLinh || 0); r.KhauTru = r0(+adj.KhauTru || 0); r.GhiChuTay = adj.GhiChu || '';
+            r.TongThuNhap = r0(r.TheoLuong + r.PCKhac - r.TienNgoai - r.TienTru - r.TienBHXH + r.TienTruc + (r.TienAn || 0) + r.TruyLinh);
+            r.ThucLinh = r0(r.TongThuNhap - r.BaoHiem - r.CongDoan - r.KhauTru);
+        }
+
+        // =====================================================================
+        // HIỂN THỊ
+        // =====================================================================
+        const isLocked = () => BL && BL.TrangThai === 'Đã chốt';
+        function visibleRows() {
+            const k = $('sel-khoa').value, q = foldVN($('q').value.trim());
+            return ROWS.filter(r => (!k || r.DonViKey === k) && (!q || foldVN(`${r.MaNV} ${r.HoTen}`).includes(q)));
+        }
+        function fillKhoaFilter() {
+            const sel = $('sel-khoa'), cur = sel.value, seen = new Map();
+            ROWS.forEach(r => { if (!seen.has(r.DonViKey)) seen.set(r.DonViKey, r.DonVi); });
+            sel.innerHTML = '<option value="">Toàn viện</option>' + [...seen].map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join('');
+            if ([...seen.keys()].includes(cur)) sel.value = cur;
+        }
+        function render() {
+            const m = +$('sel-month').value, y = +$('sel-year').value, locked = isLocked();
+            const badge = $('badge-status');
+            badge.textContent = !BL ? 'Chưa lưu' : locked ? `Đã chốt ${BL.NgayChot ? new Date(BL.NgayChot).toLocaleDateString('vi-VN') : ''}` : 'Nháp';
+            badge.className = 'px-2 py-1 rounded text-xs font-bold ' + (locked ? 'bg-emerald-100 text-emerald-800' : BL ? 'bg-yellow-100 text-yellow-800' : 'bg-slate-200 text-slate-600');
+            $('btn-save').classList.toggle('hidden', locked); $('btn-lock').classList.toggle('hidden', locked); $('btn-unlock').classList.toggle('hidden', !locked);
+
+            // Cảnh báo trạng thái chấm công
+            const chua = BCC_STATUS.filter(b => b.TrangThai !== 'Đã duyệt');
+            const tenK = ma => (DB.khoa.find(k => k.MaKhoa === ma) || {}).TenKhoa || ma;
+            let w = '';
+            if (locked) w += `<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 p-3 rounded-xl text-sm flex items-center"><i data-lucide="lock" class="w-4 h-4 mr-2"></i>Bảng lương tháng ${m}/${y} đã chốt bởi ${esc(BL.NguoiChot || '')}. Số liệu được giữ nguyên, không tính lại theo chấm công.</div>`;
+            else if (!BCC_STATUS.length) w += `<div class="bg-red-50 border border-red-200 text-red-700 p-3 rounded-xl text-sm">Tháng ${m}/${y} chưa có bảng chấm công nào. Lương đang tính đủ tháng, không có ngày trừ.</div>`;
+            else if (chua.length) w += `<div class="bg-yellow-50 border border-yellow-200 text-yellow-800 p-3 rounded-xl text-sm"><b>${chua.length}/${BCC_STATUS.length} bảng chấm công chưa duyệt:</b> ${chua.map(b => esc(tenK(b.MaKhoa)) + ' (' + esc(b.TrangThai) + ')').join(', ')}. Nên chờ TCHC duyệt hết trước khi chốt lương.</div>`;
+            else w += `<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 p-3 rounded-xl text-sm">Tất cả ${BCC_STATUS.length} bảng chấm công tháng ${m}/${y} đã duyệt.</div>`;
+            if (!locked && TRUC.phieu.length) {
+                const chuaChot = TRUC.phieu.filter(x => !x.DaChot);
+                w += chuaChot.length
+                    ? `<div class="mt-2 bg-orange-50 border border-orange-200 text-orange-800 p-3 rounded-xl text-sm"><b>Tiền trực: ${chuaChot.length}/${TRUC.phieu.length} phiếu bồi dưỡng trực chưa chốt</b> (chưa tính tiền trực): ${chuaChot.map(x => esc(x.TenKhoa) + ' (' + esc(x.TrangThai) + ')').join(', ')}.</div>`
+                    : `<div class="mt-2 bg-emerald-50 border border-emerald-200 text-emerald-800 p-3 rounded-xl text-sm">Tiền trực: cả ${TRUC.phieu.length} phiếu bồi dưỡng trực đã được TCKT chốt.</div>`;
+            }
+            $('warn-box').innerHTML = w;
+
+            const list = visibleRows();
+            const sum = k => list.reduce((s, r) => s + (+r[k] || 0), 0);
+            const card = (label, val, cls, icon) => `<div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm"><div class="text-xs text-slate-500 flex items-center"><i data-lucide="${icon}" class="w-4 h-4 mr-1"></i>${label}</div><div class="text-lg font-bold ${cls} mt-1">${val}</div></div>`;
+            $('cards').innerHTML = card('Số người', list.length, 'text-slate-800', 'users') + card('Tổng thu nhập', money(sum('TongThuNhap')) + ' đ', 'text-slate-800', 'wallet')
+                + card('Trừ ngày nghỉ', money(sum('TienTru') + sum('TienBHXH') + sum('TienNgoai')) + ' đ', 'text-red-600', 'minus-circle')
+                + card('BH + công đoàn', money(sum('BaoHiem') + sum('CongDoan')) + ' đ', 'text-orange-600', 'shield')
+                + card('Tổng thực lĩnh', money(sum('ThucLinh')) + ' đ', 'text-emerald-700', 'banknote');
+
+            const tb = $('luong-tbody');
+            if (!list.length) { tb.innerHTML = '<tr><td colspan="19" class="p-8 text-center text-slate-400 italic">Không có nhân viên.</td></tr>'; icons(); return; }
+            let html = '', last = null, stt = 0, grp = [];
+            const subtotal = (rows, label) => {
+                const s = k => money(rows.reduce((a, r) => a + (+r[k] || 0), 0));
+                return `<tr class="bg-slate-50 font-semibold text-slate-700"><td></td><td>${label}</td><td></td><td></td><td class="num">${s('TheoLuong')}</td><td></td><td></td><td></td><td></td><td class="num text-red-600">${money(rows.reduce((a, r) => a + r.TienTru + r.TienBHXH + r.TienNgoai, 0))}</td><td class="num">${s('TienTruc')}</td><td class="num">${s('TienAn')}</td><td class="num">${s('TruyLinh')}</td><td class="num">${s('TongThuNhap')}</td><td class="num">${s('BaoHiem')}</td><td class="num">${s('CongDoan')}</td><td class="num">${s('KhauTru')}</td><td class="num text-emerald-700">${s('ThucLinh')}</td><td></td></tr>`;
+            };
+            list.forEach(r => {
+                if (r.DonViKey !== last) {
+                    if (grp.length) html += subtotal(grp, 'Cộng đơn vị');
+                    grp = []; last = r.DonViKey;
+                    html += `<tr class="bg-slate-200/70"><td colspan="19" class="font-bold text-slate-700 uppercase text-[11px]">${esc(r.DonVi)}</td></tr>`;
+                }
+                grp.push(r); stt++;
+                const warn = r.CanhBao.length ? `<div class="text-[10px] text-orange-600">${r.CanhBao.map(esc).join('<br>')}</div>` : '';
+                const adjIn = (k, v) => locked ? `<span class="num">${money(v)}</span>` : `<input class="adj-in" data-nv="${esc(r.MaNV)}" data-k="${k}" value="${v ? money(v) : ''}" placeholder="0">`;
+                html += `<tr class="hover:bg-blue-50/40">
+                    <td>${stt}</td>
+                    <td><button onclick="openPhieu('${esc(r.MaNV)}')" class="text-left hover:text-medical-700"><div class="font-semibold">${esc(r.HoTen)}</div><div class="text-[10px] text-slate-500">${esc(r.ChucVu || r.ChucDanh || '')}</div></button></td>
+                    <td class="num">${r.HSL ? r.HSL.toFixed(2) : '<span class="text-red-500">—</span>'}</td><td class="num">${r.PCCV || ''}</td>
+                    <td class="num">${money(r.TheoLuong)}</td><td class="num">${fmtN(r.ChuanCaNhan)}${r.ChuanCaNhan !== r.Chuan ? '/' + fmtN(r.Chuan) : ''}</td><td class="num">${fmtN(r.CongHuong)}</td>
+                    <td class="num ${r.NTru ? 'text-red-600 font-bold' : ''}">${r.NTru ? fmtN(r.NTru) : ''}</td><td class="num ${r.NBHXH ? 'text-orange-600 font-bold' : ''}">${r.NBHXH ? fmtN(r.NBHXH) : ''}</td>
+                    <td class="num text-red-600">${(r.TienTru + r.TienBHXH + r.TienNgoai) ? money(r.TienTru + r.TienBHXH + r.TienNgoai) : ''}</td>
+                    <td class="num" title="${esc((r.ChiTietTruc || []).map(c => `${c.khoa} · ${c.loai} · ${c.nhom}: ${c.dem} × ${money(c.gia)}`).join('\n'))}">${r.TienTruc ? money(r.TienTruc) + `<div class="text-[10px] text-slate-500">${r.DemTruc} đêm</div>` : ''}</td>
+                    <td class="num">${r.TienAn ? money(r.TienAn) + `<div class="text-[10px] text-slate-500">${fmtN(r.SoNgayAn)} ngày</div>` : ''}</td><td class="num">${adjIn('TruyLinh', r.TruyLinh)}</td>
+                    <td class="num font-semibold">${money(r.TongThuNhap)}</td><td class="num">${money(r.BaoHiem)}</td><td class="num">${r.CongDoan ? money(r.CongDoan) : ''}</td>
+                    <td class="num">${adjIn('KhauTru', r.KhauTru)}</td><td class="num font-bold text-emerald-700">${money(r.ThucLinh)}</td>
+                    <td>${locked ? esc(r.GhiChuTay) : `<input class="w-full px-1.5 py-0.5 border border-slate-200 rounded text-[11px]" data-nv="${esc(r.MaNV)}" data-k="GhiChu" value="${esc(r.GhiChuTay)}" placeholder="Ghi chú">`}${warn}</td>
+                </tr>`;
+            });
+            if (grp.length) html += subtotal(grp, 'Cộng đơn vị');
+            html += subtotal(list, 'TỔNG CỘNG').replace('bg-slate-50', 'bg-emerald-50 text-[13px]');
+            tb.innerHTML = html;
+            tb.querySelectorAll('input[data-nv]').forEach(inp => inp.addEventListener('change', () => {
+                const nv = inp.dataset.nv, k = inp.dataset.k; ADJ[nv] = ADJ[nv] || {};
+                ADJ[nv][k] = k === 'GhiChu' ? inp.value.trim() : (+String(inp.value).replace(/[^\d-]/g, '') || 0);
+                recalcOne(nv); render();
+            }));
+            icons();
+        }
+
+        // =====================================================================
+        // PHIẾU LƯƠNG
+        // =====================================================================
+        function phieuHtml(r) {
+            const m = +$('sel-month').value, y = +$('sel-year').value;
+            const row = (l, v, cls = '') => `<tr class="${cls}"><td class="py-1 pr-3">${l}</td><td class="py-1 text-right whitespace-nowrap">${v}</td></tr>`;
+            const demTxt = Object.entries(r.Dem || {}).map(([k, v]) => `${esc(k)}: ${fmtN(v)}`).join(' · ') || 'Không có';
+            return `<div class="phieu border border-slate-300 rounded-lg p-4 text-sm bg-white">
+                <div class="flex justify-between text-xs mb-2"><div class="font-bold">BVĐKKV CẦU NGANG<br><span class="font-normal">${esc(r.DonVi)}</span></div><div class="text-right">Mã NV: <b>${esc(r.MaNV)}</b></div></div>
+                <h2 class="text-center font-bold text-base uppercase">Phiếu lương tháng ${String(m).padStart(2, '0')}/${y}</h2>
+                <p class="text-center mb-3"><b>${esc(r.HoTen)}</b>${r.ChucVu ? ' · ' + esc(r.ChucVu) : ''}${r.ChucDanh ? ' · ' + esc(r.ChucDanh) : ''}</p>
+                <table class="w-full text-[13px]">
+                    ${row('Hệ số lương / PC chức vụ / Vượt khung', `${r.HSL.toFixed(2)} / ${r.PCCV} / ${r.VK}%`)}
+                    ${row('Lương cơ sở', money(r.LCS) + ' đ')}
+                    ${row('1. Lương theo hệ số', money(r.c_luong))}
+                    ${row('2. Phụ cấp chức vụ', money(r.c_chucVu))}
+                    ${row('3. Thâm niên vượt khung + bảo lưu', money(r.c_vuotKhung + r.c_baoLuu))}
+                    ${row(`4. Ưu đãi nghề (${r.UuDai}%)`, money(r.c_uuDai))}
+                    ${row('5. Trách nhiệm + độc hại + khu vực', money(r.c_trachNhiem + r.c_docHai + r.c_khuVuc))}
+                    ${row('6. Phụ cấp khác', money(r.PCKhac))}
+                    ${row('Cộng lương và phụ cấp theo lương', money(r.TheoLuong + r.PCKhac), 'font-semibold border-t')}
+                    ${row(`Công chuẩn tháng / công của người này`, `${fmtN(r.Chuan)} / ${fmtN(r.ChuanCaNhan)} ngày`)}
+                    ${row(`Lương 1 ngày công`, money(r.LuongNgay))}
+                    ${r.TienNgoai ? row(`(−) Ngoài thời gian làm việc (${fmtN(r.NgoaiThoiGian)} ngày)`, '− ' + money(r.TienNgoai), 'text-red-600') : ''}
+                    ${row(`(−) Nghỉ không lương / không lý do (${fmtN(r.NTru)} ngày)`, r.TienTru ? '− ' + money(r.TienTru) : '0', r.TienTru ? 'text-red-600' : '')}
+                    ${row(`(−) Nghỉ ốm / thai sản, BHXH chi trả (${fmtN(r.NBHXH)} ngày)`, r.TienBHXH ? '− ' + money(r.TienBHXH) : '0', r.TienBHXH ? 'text-orange-600' : '')}
+                    ${r.TienTruc ? row(`(+) Tiền trực theo phiếu bồi dưỡng đã chốt (${r.DemTruc} đêm)`, money(r.TienTruc)) : ''}
+                    ${(r.ChiTietTruc || []).map(c => row(`<span class="pl-4 text-xs text-slate-500">${esc(c.khoa)} · ${esc(c.loai)} · ${esc(c.nhom)}: ${c.dem} × ${money(c.gia)}</span>`, `<span class="text-xs text-slate-500">${money(c.dem * c.gia)}</span>`)).join('')}
+                    ${r.TienAn ? row(`(+) Tiền ăn trực (${fmtN(r.SoNgayAn)} ngày × ${money(r.DonGiaAn)})`, money(r.TienAn)) : ''}
+                    ${r.TruyLinh ? row('(+) Truy lĩnh / thưởng', money(r.TruyLinh)) : ''}
+                    ${row('TỔNG THU NHẬP', money(r.TongThuNhap) + ' đ', 'font-bold border-t')}
+                    ${row(`(−) BHXH, BHYT, BHTN (${DB.rules.tyLeBH}% × ${money(r.LuongDongBH)})`, money(r.BaoHiem))}
+                    ${r.CongDoan ? row('(−) Đoàn phí công đoàn', money(r.CongDoan)) : ''}
+                    ${r.KhauTru ? row('(−) Khấu trừ khác / tạm ứng', money(r.KhauTru)) : ''}
+                    ${row('THỰC LĨNH', money(r.ThucLinh) + ' đ', 'font-bold text-base border-t-2 border-slate-400')}
+                </table>
+                ${r.BHXHUocTinh ? `<p class="text-xs text-slate-600 mt-2">BHXH chi trả riêng (ước tính, không nằm trong thực lĩnh): <b>${money(r.BHXHUocTinh)} đ</b></p>` : ''}
+                <div class="mt-3 text-xs text-slate-600 border-t pt-2">
+                    <div><b>Ngày công theo ký hiệu:</b> ${demTxt}</div>
+                    ${r.NgayTru.length ? `<div class="text-red-600"><b>Ngày bị trừ lương:</b> ${r.NgayTru.map(esc).join(', ')}</div>` : ''}
+                    ${r.NgayBHXH.length ? `<div class="text-orange-600"><b>Ngày nghỉ BHXH chi trả:</b> ${r.NgayBHXH.map(esc).join(', ')}</div>` : ''}
+                    ${r.GhiChuTay ? `<div><b>Ghi chú:</b> ${esc(r.GhiChuTay)}</div>` : ''}
+                    ${r.CanhBao.length ? `<div class="text-orange-600">${r.CanhBao.map(esc).join(' · ')}</div>` : ''}
+                </div>
+                <div class="grid grid-cols-2 text-center text-xs mt-4"><div><b>Người nhận</b><br><i>(Ký, ghi rõ họ tên)</i></div><div><b>Người lập</b><br><i>(Ký, ghi rõ họ tên)</i></div></div>
+                <div class="h-14"></div>
+            </div>`;
+        }
+        function openPhieu(maNV) {
+            const r = ROWS.find(x => x.MaNV === maNV); if (!r) return;
+            currentPhieu = maNV; $('phieu-body').innerHTML = phieuHtml(r); $('phieu-modal').classList.remove('hidden'); icons();
+        }
+        function printPhieu(maNV) {
+            const list = maNV && typeof maNV === 'string' ? ROWS.filter(r => r.MaNV === maNV) : visibleRows();
+            if (!list.length) return showToast('Chưa có dữ liệu lương để in.', 'warning');
+            $('print-area').innerHTML = list.map(phieuHtml).join('');
+            setTimeout(() => window.print(), 100);
+        }
+
+        // =====================================================================
+        // LƯU / CHỐT
+        // =====================================================================
+        async function saveBangLuong(status) {
+            if (!ROWS.length) return showToast('Chưa tính lương.', 'warning');
+            const m = +$('sel-month').value, y = +$('sel-year').value;
+            showGlobalLoading('Đang lưu bảng lương...');
+            try {
+                const rec = {
+                    MaBangLuong: `BL_${m}_${y}`, Thang: m, Nam: y, TrangThai: status,
+                    DuLieu: { rows: ROWS.map(({ _sort, ...r }) => r), adj: ADJ },
+                    CauHinh: { rules: DB.rules, LuongCoSo: DB.cfg.LuongCoSo, HangBenhVien: DB.cfg.HangBenhVien },
+                    NguoiLap: BL?.NguoiLap || currentUser.HoTen, NgayLap: BL?.NgayLap || new Date().toISOString()
+                };
+                if (status === 'Đã chốt') { rec.NguoiChot = currentUser.HoTen; rec.NgayChot = new Date().toISOString(); }
+                else { rec.NguoiChot = null; rec.NgayChot = null; }
+                const { data, error } = await _supabase.from('BangLuong').upsert(rec, { onConflict: 'MaBangLuong' }).select().maybeSingle();
+                if (error) throw error;
+                BL = data || rec;
+                await logActivity(status === 'Đã chốt' ? 'Chốt bảng lương' : 'Lưu bảng lương', `Tháng ${m}/${y}, ${ROWS.length} người`);
+                showToast(status === 'Đã chốt' ? `Đã chốt lương tháng ${m}/${y}.` : 'Đã lưu nháp bảng lương.');
+                render();
+            } catch (err) { console.error(err); showToast('Không lưu được: ' + (err.message || err), 'error'); }
+            finally { hideGlobalLoading(); }
+        }
+        function lockBangLuong() {
+            const chua = BCC_STATUS.filter(b => b.TrangThai !== 'Đã duyệt').length;
+            showConfirmModal('Chốt bảng lương', `Chốt lương tháng ${$('sel-month').value}/${$('sel-year').value}?${chua ? `\n\nLưu ý: còn ${chua} bảng chấm công chưa duyệt.` : ''}\n\nSau khi chốt, số liệu được giữ nguyên dù chấm công thay đổi.`, () => saveBangLuong('Đã chốt'));
+        }
+        function unlockBangLuong() {
+            showConfirmModal('Hủy chốt', 'Hủy chốt để tính lại theo chấm công mới nhất? Các khoản truy lĩnh / khấu trừ đã nhập vẫn được giữ.', async () => {
+                await saveBangLuong('Nháp'); await loadMonth();
+            });
+        }
+
+        // =====================================================================
+        // QUY TẮC
+        // =====================================================================
+        function openRules() {
+            if (!DB.rules) return showToast('Bấm "Tính lương" trước để tải cấu hình.', 'warning');
+            const R = DB.rules, inp = 'px-2 py-1.5 border border-slate-300 rounded text-sm';
+            $('rules-body').innerHTML = `
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+                    <div><label class="block text-xs font-medium text-slate-600 mb-1">Ngày công chuẩn của tháng</label>
+                        <select id="r-congChuan" class="w-full ${inp}">
+                            <option value="T2-T6" ${R.congChuan === 'T2-T6' ? 'selected' : ''}>Số ngày Thứ 2 – Thứ 6 trong tháng</option>
+                            <option value="T2-T7" ${R.congChuan === 'T2-T7' ? 'selected' : ''}>Số ngày Thứ 2 – Thứ 7 trong tháng</option>
+                            <option value="CO_DINH" ${R.congChuan === 'CO_DINH' ? 'selected' : ''}>Cố định</option></select></div>
+                    <div><label class="block text-xs font-medium text-slate-600 mb-1">Số ngày cố định (nếu chọn Cố định)</label><input id="r-congCoDinh" type="number" value="${R.congCoDinh}" class="w-full ${inp}"></div>
+                    <div><label class="block text-xs font-medium text-slate-600 mb-1">BHXH + BHYT + BHTN phần người lao động (%)</label><input id="r-tyLeBH" type="number" step="0.1" value="${R.tyLeBH}" class="w-full ${inp}"></div>
+                    <div><label class="block text-xs font-medium text-slate-600 mb-1">Nghỉ không hưởng lương từ … ngày thì không đóng BH tháng đó</label><input id="r-nguong" type="number" value="${R.nguongKhongDongBH}" class="w-full ${inp}"></div>
+                    <div><label class="block text-xs font-medium text-slate-600 mb-1">Đoàn phí công đoàn (% lương đóng BH, chỉ người có tick Công đoàn viên)</label>
+                        <div class="flex gap-2"><label class="flex items-center gap-1 text-sm"><input id="r-congDoan" type="checkbox" ${R.congDoan ? 'checked' : ''}> Trừ</label><input id="r-tyLeCongDoan" type="number" step="0.1" value="${R.tyLeCongDoan}" class="flex-1 ${inp}"></div></div>
+                    <div><label class="block text-xs font-medium text-slate-600 mb-1">BHXH ước tính: ốm % / thai sản % / chia số ngày</label>
+                        <div class="flex gap-1"><input id="r-bhxhOm" type="number" value="${R.bhxhOm}" class="w-1/3 ${inp}"><input id="r-bhxhThaiSan" type="number" value="${R.bhxhThaiSan}" class="w-1/3 ${inp}"><input id="r-bhxhChia" type="number" value="${R.bhxhChia}" class="w-1/3 ${inp}"></div></div>
+                </div>
+                <h4 class="text-xs font-bold text-slate-500 uppercase mb-2">Xử lý từng ký hiệu chấm công (bản 1/2 ngày tự tính bằng nửa)</h4>
+                <div class="border rounded-lg overflow-hidden mb-5"><table class="w-full text-sm"><thead class="bg-slate-50 text-xs text-slate-600"><tr><th class="p-2 text-left w-20">Ký hiệu</th><th class="p-2 text-left">Ý nghĩa</th><th class="p-2 text-left w-72">Cách tính lương</th><th class="p-2 text-left w-32">Loại BHXH</th></tr></thead><tbody>
+                ${SYMBOLS.map(([k, t]) => `<tr class="border-t"><td class="p-2 font-bold">${esc(k)}</td><td class="p-2">${esc(t)}</td>
+                    <td class="p-2"><select data-sym="${esc(k)}" class="w-full ${inp}">${Object.entries(XU_LY).map(([v, l]) => `<option value="${v}" ${R.kyHieu[k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+                    <td class="p-2"><select data-bh="${esc(k)}" class="w-full ${inp}"><option value="OM" ${R.loaiBHXH[k] !== 'THAISAN' ? 'selected' : ''}>Ốm đau</option><option value="THAISAN" ${R.loaiBHXH[k] === 'THAISAN' ? 'selected' : ''}>Thai sản</option></select></td></tr>`).join('')}
+                </tbody></table></div>
+                <h4 class="text-xs font-bold text-slate-500 uppercase mb-2">Tiền trực và tiền ăn trực</h4>
+                <div class="bg-blue-50 border border-blue-100 rounded-lg p-3 text-xs text-blue-800 mb-3">Tiền trực lấy tự động từ <b>Phiếu bồi dưỡng trực</b> của từng khoa, chỉ khi phiếu đã được Tài chính - Kế toán <b>chốt</b> (số đêm, đơn giá giống hệt trên phiếu). Phiếu chưa chốt thì tiền trực = 0 và có cảnh báo.</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div><label class="block text-xs font-medium text-slate-600 mb-1">Tiền ăn cho 1 ngày trực (đồng)</label><input id="r-tienAn" type="number" step="1000" value="${R.tienAn}" class="w-full ${inp}"></div>
+                    <div><label class="block text-xs font-medium text-slate-600 mb-1">Số ngày tính tiền ăn lấy từ</label>
+                        <select id="r-nguonTienAn" class="w-full ${inp}">
+                            <option value="PHIEU" ${R.nguonTienAn !== 'CHAMCONG' ? 'selected' : ''}>Số đêm trực trên phiếu bồi dưỡng đã chốt</option>
+                            <option value="CHAMCONG" ${R.nguonTienAn === 'CHAMCONG' ? 'selected' : ''}>Số ca trực T24 + T12 trên bảng chấm công</option></select></div>
+                </div>
+                <p class="text-xs text-slate-500 mt-4">Lương 1 ngày = (lương + các phụ cấp theo lương) ÷ ngày công chuẩn. Ngày "Trừ lương" và "BHXH chi trả" đều bị trừ khỏi lương bệnh viện trả. Phần BHXH chi trả chỉ hiện để tham khảo trên phiếu lương.</p>`;
+            $('rules-modal').classList.remove('hidden'); icons();
+        }
+        function readRules() {
+            const R = mergeRules({});
+            R.congChuan = $('r-congChuan').value; R.congCoDinh = +$('r-congCoDinh').value || 22; R.tyLeBH = +$('r-tyLeBH').value || 0;
+            R.nguongKhongDongBH = +$('r-nguong').value || 14; R.congDoan = $('r-congDoan').checked; R.tyLeCongDoan = +$('r-tyLeCongDoan').value || 0;
+            R.bhxhOm = +$('r-bhxhOm').value || 0; R.bhxhThaiSan = +$('r-bhxhThaiSan').value || 0; R.bhxhChia = +$('r-bhxhChia').value || 24;
+            document.querySelectorAll('[data-sym]').forEach(s => R.kyHieu[s.dataset.sym] = s.value);
+            document.querySelectorAll('[data-bh]').forEach(s => R.loaiBHXH[s.dataset.bh] = s.value);
+            R.tienAn = +$('r-tienAn').value || 0; R.nguonTienAn = $('r-nguonTienAn').value;
+            return R;
+        }
+        async function saveRules() {
+            const R = readRules();
+            const { error } = await _supabase.from('CauHinhHeThong').upsert({ Khoa: 'QuyTacLuong', GiaTri: JSON.stringify(R) }, { onConflict: 'Khoa' });
+            if (error) return showToast('Không lưu được quy tắc: ' + error.message, 'error');
+            DB.cfg.QuyTacLuong = JSON.stringify(R); DB.rules = R;
+            $('rules-modal').classList.add('hidden');
+            await logActivity('Sửa quy tắc tính lương');
+            showToast('Đã lưu quy tắc.' + (isLocked() ? ' Bảng lương đã chốt nên không tính lại.' : ' Đang tính lại...'));
+            if (!isLocked()) loadMonth();
+        }
+        function resetRules() { DB.rules = mergeRules({}); openRules(); showToast('Đã đưa về mặc định, bấm "Lưu quy tắc" để áp dụng.', 'warning'); }
+
+        // =====================================================================
+        // XUẤT EXCEL
+        // =====================================================================
+        function sheetFromAoa(aoa, widths, moneyCols, headerRow) {
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            ws['!cols'] = widths.map(w => ({ wch: w }));
+            const range = XLSX.utils.decode_range(ws['!ref']);
+            for (let R = headerRow + 1; R <= range.e.r; R++) moneyCols.forEach(C => { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && typeof c.v === 'number') c.z = '#,##0'; });
+            return ws;
+        }
+        function exportTong() {
+            const list = visibleRows(); if (!list.length) return showToast('Chưa có dữ liệu lương.', 'warning');
+            const m = +$('sel-month').value, y = +$('sel-year').value;
+            const H = ['STT', 'Mã NV', 'Họ và tên', 'Đơn vị', 'Chức vụ', 'Chức danh', 'Hệ số lương', 'PC chức vụ', 'Vượt khung %', 'Ưu đãi nghề %',
+                'Lương hệ số', 'PC chức vụ (đ)', 'Vượt khung + bảo lưu', 'Ưu đãi nghề', 'TN + độc hại + KV', 'PC khác', 'Cộng lương & PC',
+                'Công chuẩn', 'Công của NV', 'Công hưởng lương', 'Ngày nghỉ KL/không LD', 'Ngày ốm/thai sản', 'Tiền trừ ngày nghỉ', 'Tiền trực', 'Tiền ăn', 'Truy lĩnh/Thưởng',
+                'Tổng thu nhập', 'BHXH,YT,TN (NLĐ)', 'Công đoàn', 'Khấu trừ khác', 'THỰC LĨNH', 'BHXH chi trả (ước tính)', 'Ký nhận', 'Ghi chú'];
+            const aoa = [[`BẢNG THANH TOÁN TIỀN LƯƠNG THÁNG ${String(m).padStart(2, '0')}/${y}`], ['BỆNH VIỆN ĐA KHOA KHU VỰC CẦU NGANG'], [`Lương cơ sở: ${money(+DB.cfg.LuongCoSo)} đ · Trạng thái: ${isLocked() ? 'Đã chốt' : 'Nháp'}`], [], H];
+            const moneyIdx = [10, 11, 12, 13, 14, 15, 16, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31];
+            const line = (r, i) => [i, r.MaNV, r.HoTen, r.DonVi, r.ChucVu, r.ChucDanh, r.HSL, r.PCCV, r.VK, r.UuDai,
+                r.c_luong, r.c_chucVu, r.c_vuotKhung + r.c_baoLuu, r.c_uuDai, r.c_trachNhiem + r.c_docHai + r.c_khuVuc, r.PCKhac, r.TheoLuong + r.PCKhac,
+                r.Chuan, r.ChuanCaNhan, r.CongHuong, r.NTru, r.NBHXH, r.TienTru + r.TienBHXH + r.TienNgoai, r.TienTruc, r.TienAn || 0, r.TruyLinh,
+                r.TongThuNhap, r.BaoHiem, r.CongDoan, r.KhauTru, r.ThucLinh, r.BHXHUocTinh, '', [r.GhiChuTay, ...r.CanhBao].filter(Boolean).join('; ')];
+            const sumLine = (rows, label) => { const l = new Array(H.length).fill(''); l[2] = label; moneyIdx.forEach(ix => { l[ix] = rows.reduce((s, r, k) => s + (+line(r, 0)[ix] || 0), 0); }); return l; };
+            let last = null, grp = [], i = 0;
+            list.forEach(r => {
+                if (r.DonViKey !== last) { if (grp.length) aoa.push(sumLine(grp, 'Cộng ' + grp[0].DonVi)); grp = []; last = r.DonViKey; aoa.push(['', '', r.DonVi.toUpperCase()]); }
+                grp.push(r); aoa.push(line(r, ++i));
+            });
+            if (grp.length) aoa.push(sumLine(grp, 'Cộng ' + grp[0].DonVi));
+            aoa.push(sumLine(list, 'TỔNG CỘNG TOÀN VIỆN'));
+            aoa.push([], ['', '', 'Người lập biểu', '', '', 'Kế toán trưởng', '', '', '', 'Thủ trưởng đơn vị']);
+            const ws1 = sheetFromAoa(aoa, [5, 11, 24, 22, 16, 20, 8, 7, 7, 7, 12, 11, 11, 11, 11, 10, 13, 7, 7, 7, 8, 8, 12, 10, 10, 11, 13, 12, 9, 10, 13, 12, 10, 40], moneyIdx, 4);
+            ws1['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 12 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 12 } }];
+
+            // Sheet 2: tổng hợp theo đơn vị
+            const byDV = []; const map = new Map();
+            list.forEach(r => { if (!map.has(r.DonViKey)) { map.set(r.DonViKey, []); byDV.push(r.DonViKey); } map.get(r.DonViKey).push(r); });
+            const s = (rows, k) => rows.reduce((a, r) => a + (+r[k] || 0), 0);
+            const aoa2 = [['TỔNG HỢP LƯƠNG THEO ĐƠN VỊ THÁNG ' + `${String(m).padStart(2, '0')}/${y}`], [], ['STT', 'Đơn vị', 'Số người', 'Cộng lương & PC', 'Tiền trừ ngày nghỉ', 'Tiền trực', 'Tiền ăn', 'Truy lĩnh', 'Tổng thu nhập', 'BH (NLĐ)', 'Công đoàn', 'Khấu trừ khác', 'Thực lĩnh']];
+            byDV.forEach((k, ix) => { const rows = map.get(k); aoa2.push([ix + 1, rows[0].DonVi, rows.length, s(rows, 'TheoLuong') + s(rows, 'PCKhac'), s(rows, 'TienTru') + s(rows, 'TienBHXH') + s(rows, 'TienNgoai'), s(rows, 'TienTruc'), s(rows, 'TienAn'), s(rows, 'TruyLinh'), s(rows, 'TongThuNhap'), s(rows, 'BaoHiem'), s(rows, 'CongDoan'), s(rows, 'KhauTru'), s(rows, 'ThucLinh')]); });
+            aoa2.push(['', 'TỔNG CỘNG', list.length, s(list, 'TheoLuong') + s(list, 'PCKhac'), s(list, 'TienTru') + s(list, 'TienBHXH') + s(list, 'TienNgoai'), s(list, 'TienTruc'), s(list, 'TienAn'), s(list, 'TruyLinh'), s(list, 'TongThuNhap'), s(list, 'BaoHiem'), s(list, 'CongDoan'), s(list, 'KhauTru'), s(list, 'ThucLinh')]);
+            const ws2 = sheetFromAoa(aoa2, [5, 32, 9, 15, 15, 12, 12, 12, 15, 13, 11, 12, 15], [3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 2);
+
+            // Sheet 3: ngày công theo ký hiệu
+            const syms = [...new Set(list.flatMap(r => Object.keys(r.Dem || {})))].sort();
+            const aoa3 = [['NGÀY CÔNG THEO KÝ HIỆU THÁNG ' + `${String(m).padStart(2, '0')}/${y}`], [], ['STT', 'Mã NV', 'Họ và tên', 'Đơn vị', ...syms, 'Ngày bị trừ', 'Ngày BHXH trả']];
+            list.forEach((r, ix) => aoa3.push([ix + 1, r.MaNV, r.HoTen, r.DonVi, ...syms.map(k => r.Dem[k] || ''), r.NgayTru.join(', '), r.NgayBHXH.join(', ')]));
+            const ws3 = sheetFromAoa(aoa3, [5, 11, 24, 22, ...syms.map(() => 6), 30, 30], [], 2);
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws1, 'BangLuong');
+            XLSX.utils.book_append_sheet(wb, ws2, 'TongHopDonVi');
+            XLSX.utils.book_append_sheet(wb, ws3, 'NgayCong');
+            XLSX.writeFile(wb, `BangLuong_ToanVien_T${String(m).padStart(2, '0')}_${y}.xlsx`);
+            logActivity('Xuất Excel bảng lương', `Tháng ${m}/${y}`);
+        }
+        function exportPhieu() {
+            const list = visibleRows(); if (!list.length) return showToast('Chưa có dữ liệu lương.', 'warning');
+            const m = +$('sel-month').value, y = +$('sel-year').value, wb = XLSX.utils.book_new(), used = new Set();
+            list.forEach((r, i) => {
+                const aoa = [['BVĐKKV CẦU NGANG', '', r.DonVi], [`PHIẾU LƯƠNG THÁNG ${String(m).padStart(2, '0')}/${y}`], [`Họ tên: ${r.HoTen}`, '', `Mã NV: ${r.MaNV}`], [`Chức vụ / chức danh: ${[r.ChucVu, r.ChucDanh].filter(Boolean).join(' - ')}`], [],
+                ['Khoản', 'Số tiền (đ)'],
+                ['Hệ số lương / PC chức vụ / Vượt khung %', `${r.HSL} / ${r.PCCV} / ${r.VK}`], ['Lương cơ sở', r.LCS],
+                ['1. Lương theo hệ số', r.c_luong], ['2. Phụ cấp chức vụ', r.c_chucVu], ['3. Vượt khung + bảo lưu', r.c_vuotKhung + r.c_baoLuu],
+                [`4. Ưu đãi nghề (${r.UuDai}%)`, r.c_uuDai], ['5. Trách nhiệm + độc hại + khu vực', r.c_trachNhiem + r.c_docHai + r.c_khuVuc], ['6. Phụ cấp khác', r.PCKhac],
+                ['Cộng lương và phụ cấp', r.TheoLuong + r.PCKhac], ['Công chuẩn / công của NV', `${r.Chuan} / ${r.ChuanCaNhan}`], ['Lương 1 ngày', r.LuongNgay],
+                [`(−) Ngoài thời gian làm việc (${r.NgoaiThoiGian} ngày)`, -r.TienNgoai], [`(−) Nghỉ không lương / không lý do (${r.NTru} ngày)`, -r.TienTru],
+                [`(−) Nghỉ ốm / thai sản BHXH trả (${r.NBHXH} ngày)`, -r.TienBHXH], [`(+) Tiền trực theo phiếu đã chốt (${r.DemTruc || 0} đêm)`, r.TienTruc], ...(r.ChiTietTruc || []).map(c => [`     ${c.khoa} · ${c.loai} · ${c.nhom}: ${c.dem} × ${c.gia}`, c.dem * c.gia]),
+                [`(+) Tiền ăn trực (${r.SoNgayAn || 0} ngày × ${r.DonGiaAn || 0})`, r.TienAn || 0], ['(+) Truy lĩnh / thưởng', r.TruyLinh],
+                ['TỔNG THU NHẬP', r.TongThuNhap], ['(−) BHXH, BHYT, BHTN', -r.BaoHiem], ['(−) Công đoàn', -r.CongDoan], ['(−) Khấu trừ khác', -r.KhauTru],
+                ['THỰC LĨNH', r.ThucLinh], [], ['BHXH chi trả riêng (ước tính)', r.BHXHUocTinh],
+                ['Ngày công theo ký hiệu', Object.entries(r.Dem || {}).map(([k, v]) => `${k}: ${v}`).join('; ')],
+                ['Ngày bị trừ lương', r.NgayTru.join(', ')], ['Ngày BHXH chi trả', r.NgayBHXH.join(', ')], ['Ghi chú', [r.GhiChuTay, ...r.CanhBao].filter(Boolean).join('; ')]];
+                const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 46 }, { wch: 18 }, { wch: 28 }];
+                for (let R = 6; R < aoa.length; R++) { const c = ws[XLSX.utils.encode_cell({ r: R, c: 1 })]; if (c && typeof c.v === 'number') c.z = '#,##0'; }
+                let name = `${i + 1}. ${String(r.HoTen || r.MaNV).replace(/[\[\]:*?\/\\]/g, ' ')}`.slice(0, 31).trim();
+                while (used.has(name)) name = name.slice(0, 28) + '_' + Math.floor(Math.random() * 99);
+                used.add(name); XLSX.utils.book_append_sheet(wb, ws, name);
+            });
+            XLSX.writeFile(wb, `PhieuLuong_T${String(m).padStart(2, '0')}_${y}.xlsx`);
+            logActivity('Xuất phiếu lương', `Tháng ${m}/${y}, ${list.length} người`);
+        }
+
+        // =====================================================================
+        // KHỞI ĐỘNG
+        // =====================================================================
+        (function init() {
+            icons();
+            try { currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null'); } catch (e) { }
+            const main = $('main');
+            if (!currentUser || !canAccess()) {
+                main.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 p-8 rounded-xl text-center max-w-md mx-auto mt-10"><p class="font-bold mb-2">${currentUser ? 'Không có quyền truy cập' : 'Bạn chưa đăng nhập'}</p><p class="text-sm mb-4">Chỉ Admin KHTH và Admin TCHC được tính lương.</p><a href="index.html" class="inline-block px-4 py-2 bg-slate-600 text-white rounded-lg text-sm">Về trang chính</a></div>`;
+                return;
+            }
+            $('user-fullname').textContent = currentUser.HoTen || '';
+            $('user-role').textContent = currentUser.Role === 'Admin_KHTH' ? 'Admin KHTH' : 'Admin TCHC';
+            const now = new Date(); const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            const p = new URLSearchParams(location.search);
+            $('sel-month').innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">Tháng ${i + 1}</option>`).join('');
+            $('sel-year').innerHTML = Array.from({ length: 6 }, (_, i) => now.getFullYear() - 3 + i).map(y => `<option>${y}</option>`).join('');
+            $('sel-month').value = p.get('thang') || (now.getMonth() + 1);
+            $('sel-year').value = p.get('nam') || now.getFullYear();
+            $('sel-khoa').addEventListener('change', render); $('q').addEventListener('input', render);
+            ['sel-month', 'sel-year'].forEach(id => $(id).addEventListener('change', loadMonth));
+            loadMonth();
+        })();
+    </script>
+</body>
+
+</html>
