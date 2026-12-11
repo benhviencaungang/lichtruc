@@ -215,7 +215,10 @@
     const findCDNN = ma => S.cdnn.find(c => c.MaCDNN === ma);
     const findCV = ma => S.chucVu.find(c => c.MaChucVu === ma);
     const findTD = ma => S.trinhDo.find(c => c.MaTrinhDo === ma);
-    const heSoBac = maCDNN => { const c = findCDNN(maCDNN); const bl = c && S.bangLuong[c.LoaiVC]; return bl && Array.isArray(bl.HeSoBac) ? bl.HeSoBac.map(Number) : []; };
+    const loaiTheoCDNN = maCDNN => (findCDNN(maCDNN) || {}).LoaiVC || '';
+    const loaiDangChon = () => ($('hsf-LoaiVC') && $('hsf-LoaiVC').value) || loaiTheoCDNN($('hsf-MaCDNN') && $('hsf-MaCDNN').value);
+    const heSoTheoLoai = loai => { const bl = S.bangLuong[loai]; return bl && Array.isArray(bl.HeSoBac) ? bl.HeSoBac.map(Number) : []; };
+    const heSoBac = maCDNN => heSoTheoLoai(loaiTheoCDNN(maCDNN));
     const hangKey = () => ({ DB: 'HS_DacBiet', '1': 'HS_Hang1', '2': 'HS_Hang2', '3': 'HS_Hang3', '4': 'HS_Hang4' }[S.cfg.HangBenhVien] || 'HS_Hang2');
     const pcChucVuAuto = maCV => { const c = findCV(maCV); return c ? (+c[hangKey()] || 0) : 0; };
     const safeName = n => String(n).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
@@ -359,6 +362,7 @@
         [3, 'nv', 'ChungChiHS', 'Có chứng chỉ Hồi sức cấp cứu', 'check'],
 
         [4, 'h', '', 'Ngạch, bậc'],
+        [4, 'hs', 'LoaiVC', 'Bảng lương (ngạch / loại viên chức)', 'bangluong'],
         [4, 'hs', 'BacLuong', 'Bậc lương', 'bac'],
         [4, 'hs', 'HeSoLuong', 'Hệ số lương', 'number'],
         [4, 'hs', 'PhanTramHuong', '% hưởng (tập sự 85%)', 'number'],
@@ -477,7 +481,9 @@
     // ------------------------------------------------------------------ MÀN HÌNH DANH SÁCH
     function renderShell() {
         const v = $('view-hoso-nhanvien'); if (!v) return;
-        const khoaOpts = MOCK_DB.khoa.map(k => `<option value="${esc(k.MaKhoa)}">${esc(k.TenKhoa)}</option>`).join('');
+        // Danh sách đơn vị đã gộp (BGĐ → KHTH → TCHC → TCKT → phòng → khoa)
+        const dvMap = new Map(); S.users.forEach(u => { const d = donVi(u); if (!dvMap.has(d.key)) dvMap.set(d.key, d); });
+        const khoaOpts = [...dvMap.values()].sort((a, b) => cmpKey(a.rank, b.rank)).map(d => `<option value="${esc(d.key)}">${esc(d.ten)}</option>`).join('');
         const cdOpts = S.cdnn.map(c => `<option value="${esc(c.MaCDNN)}">${esc(c.TenCDNN)}</option>`).join('');
         const cvOpts = S.chucVu.map(c => `<option value="${esc(c.MaChucVu)}">${esc(c.TenChucVu)}</option>`).join('');
         v.innerHTML = `
@@ -493,7 +499,7 @@
         </div>
         <div id="hsnv-quick" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3"></div>
         <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-            <select id="hsnv-f-khoa" class="px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-medical-500"><option value="">Tất cả khoa/phòng</option>${khoaOpts}</select>
+            <select id="hsnv-f-khoa" class="px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-medical-500"><option value="">Tất cả đơn vị</option>${khoaOpts}</select>
             <select id="hsnv-f-cdnn" class="px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-medical-500"><option value="">Tất cả chức danh NN</option><option value="__none">(Chưa có chức danh)</option>${cdOpts}</select>
             <select id="hsnv-f-cv" class="px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-medical-500"><option value="">Tất cả chức vụ</option>${cvOpts}</select>
             <select id="hsnv-f-tt" class="px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-medical-500"><option value="dang">Đang làm việc</option><option value="nghi">Đã nghỉ</option><option value="">Tất cả</option></select>
@@ -520,19 +526,60 @@
     }
 
 
-    // ---------- SẮP XẾP: Ban Giám đốc → các Phòng → các Khoa; trong mỗi đơn vị theo chức vụ ----------
+    // ---------- GỘP ĐƠN VỊ & THỨ TỰ: Ban Giám đốc → KHTH → TCHC → TCKT → các phòng khác → các khoa ----------
+    // Gộp tổ về phòng chủ quản (giống chamcong.html): CNTT → KHTH; Điện nước, Bảo vệ, Tài xế → TCHC; Tài vụ → TCKT.
+    // Người chọn từ 2 đơn vị trở lên → KHTH (trừ Mã NV trong danh sách ngoại lệ Ban Giám đốc).
     const BGD_KEY = '__BGD';
-    // 0 = Ban Giám đốc, 1 = Phòng, 2 = Khoa, 3 = đơn vị khác (Tổ, Trạm...)
-    const loaiDonVi = ten => { const f = foldVN(ten).trim(); return /^ban giam doc/.test(f) ? 0 : /^phong/.test(f) ? 1 : /^khoa/.test(f) ? 2 : 3; };
-    const khoaChinh = u => (u.MaKhoa || '').split(',').map(x => x.trim()).filter(Boolean)[0] || '';
-    function donVi(u) {
-        const hs = S.hoso[u.MaNV] || {}, ma = khoaChinh(u);
-        const k = MOCK_DB.khoa.find(x => x.MaKhoa === ma);
-        const ten = k ? k.TenKhoa : '';
-        if (['GD', 'PGD'].includes(hs.MaChucVu) || ma === 'BGD' || (ten && loaiDonVi(ten) === 0)) return { key: BGD_KEY, ten: 'Ban Giám đốc', rank: [0, 0, ''] };
-        if (!k) return { key: ma || '__NONE', ten: ma ? ma : 'Chưa gán khoa / phòng', rank: [9, 0, foldVN(ma)] };
+    const gonTen = s => foldVN(s).replace(/[^a-z0-9]/g, '');
+    const NHOM_CHA = [
+        { id: 'KHTH', rank: 1, ten: 'Phòng Kế hoạch tổng hợp', ten_cha: ['kehoachtonghop'], ten_con: ['congnghethongtin'], ma_cha: ['KHTH'], ma: ['KHTH', 'CNTT'] },
+        { id: 'TCHC', rank: 2, ten: 'Phòng Tổ chức - Hành chính', ten_cha: ['tochuchanhchanh', 'tochuchanhchinh'], ten_con: ['taixe', 'baove', 'diennuoc'], ma_cha: ['TOCHUCHANHCHANH', 'TCHC'], ma: ['TCHC', 'TOCHUCHANHCHANH', 'TAIXE', 'BAOVE', 'DN'] },
+        { id: 'TCKT', rank: 3, ten: 'Phòng Tài chính - Kế toán', ten_cha: ['taichinhketoan'], ten_con: ['taivu'], ma_cha: ['TAICHINHKETOAN', 'TCKT'], ma: ['TCKT', 'TAICHINHKETOAN', 'TAIVU'] }
+    ];
+    const GOP_KHOA = [ { con: ['lienkhoa'], cha: ['khambenh'] } ];
+    function timPhongCha(n) {
+        return MOCK_DB.khoa.find(k => n.ma_cha.includes(String(k.MaKhoa).toUpperCase()))
+            || MOCK_DB.khoa.find(k => { const c = gonTen(k.TenKhoa); return c.startsWith('phong') && n.ten_cha.some(kw => c.includes(kw)); });
+    }
+    function donViCha(ma) {
+        const M = String(ma || '').trim().toUpperCase();
+        const k = MOCK_DB.khoa.find(x => String(x.MaKhoa).toUpperCase() === M);
+        const ten = k ? k.TenKhoa : String(ma || ''), c = gonTen(ten);
+        if (M === 'BGD' || c.startsWith('bangiamdoc')) return { key: BGD_KEY, ten: 'Ban Giám đốc', rank: [0, 0, ''] };
+        // Gộp khoa: Liên Khoa → Khoa Khám Bệnh (thêm cặp mới vào GOP_KHOA nếu cần)
+        for (const g of GOP_KHOA) {
+            if (g.con.some(kw => c.includes(kw)) && !g.cha.some(kw => c.includes(kw))) {
+                const kc = MOCK_DB.khoa.find(x => { const t = gonTen(x.TenKhoa); return g.cha.some(kw => t.includes(kw)) && !g.con.some(kw => t.includes(kw)); });
+                if (kc) return donViCha(kc.MaKhoa);
+            }
+        }
+        for (const n of NHOM_CHA) {
+            const laCon = (c.startsWith('to') || c.startsWith('phong')) && n.ten_con.some(kw => c.includes(kw));
+            const laCha = c.startsWith('phong') && n.ten_cha.some(kw => c.includes(kw));
+            if (n.ma.includes(M) || laCon || laCha) {
+                const p = timPhongCha(n);
+                return { key: 'NHOM_' + n.id, ten: p ? p.TenKhoa : n.ten, rank: [n.rank, 0, ''] };
+            }
+        }
+        if (!k) return { key: M || '__NONE', ten: ma || 'Chưa gán khoa / phòng', rank: [9, 0, c] };
         const tt = (k.ThuTu !== undefined && k.ThuTu !== null && k.ThuTu !== '' && !isNaN(+k.ThuTu)) ? +k.ThuTu : 9999;
-        return { key: ma, ten, rank: [loaiDonVi(ten), tt, foldVN(ten)] };
+        const f = foldVN(ten).trim();
+        return { key: k.MaKhoa, ten, rank: [/^phong/.test(f) ? 4 : /^khoa/.test(f) ? 5 : 6, tt, f] };
+    }
+    function donVi(u) {
+        const hs = S.hoso[u.MaNV] || {};
+        const bgd = { key: BGD_KEY, ten: 'Ban Giám đốc', rank: [0, 0, ''] };
+        // 1. Ngoại lệ: Mã NV luôn xếp vào Ban Giám đốc (sửa ở Danh mục & cấu hình > Cấu hình chung)
+        const ngoaiLe = String(S.cfg.NgoaiLeBGD ?? '123').split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+        if (ngoaiLe.includes(String(u.MaNV).trim())) return bgd;
+        // 2. Chọn từ 2 đơn vị trở lên (kể cả có Ban Giám đốc) → Phòng Kế hoạch tổng hợp
+        const ds = (u.MaKhoa || '').split(',').map(x => x.trim()).filter(Boolean);
+        const cha = [...new Map(ds.map(donViCha).map(c => [c.key, c])).values()];
+        if (cha.length >= 2) return donViCha('KHTH');
+        // 3. Chức vụ Giám đốc / Phó Giám đốc → Ban Giám đốc
+        if (['GD', 'PGD'].includes(hs.MaChucVu)) return bgd;
+        // 4. Một đơn vị: theo đơn vị đó (tổ đã gộp về phòng chủ quản)
+        return cha[0] || { key: '__NONE', ten: 'Chưa gán khoa / phòng', rank: [9, 0, ''] };
     }
     // Tên riêng đứng trước để sắp theo tên (Nguyễn Văn An → "an nguyen van")
     const theoTen = n => { const p = foldVN(n || '').trim().split(/\s+/); const t = p.pop() || ''; return t + ' ' + p.join(' '); };
@@ -557,7 +604,7 @@
         const ft = $('hsnv-f-tt')?.value ?? 'dang', kw = ($('hsnv-f-q')?.value || '').toLowerCase().trim();
         return sapXep(S.users.filter(u => {
             const hs = S.hoso[u.MaNV] || {};
-            if (fk && !(u.MaKhoa || '').split(',').map(s => s.trim()).includes(fk)) return false;
+            if (fk && donVi(u).key !== fk) return false;
             if (fc === '__none' ? !!hs.MaCDNN : (fc && hs.MaCDNN !== fc)) return false;
             if (fv && hs.MaChucVu !== fv) return false;
             if (ft === 'dang' && u.NgayNghi) return false;
@@ -693,6 +740,12 @@
             const ds = (MOCK_DB.danToc || []).map(d => d.ten_dan_toc).filter(Boolean);
             if (val && !ds.includes(val)) ds.unshift(val);
             ctrl = `<select id="${id}" class="${cls}">${optList(ds.map(d => ({ v: d, t: d })), val)}</select>`;
+        } else if (type === 'bangluong') {
+            const ds = Object.values(S.bangLuong);
+            ctrl = `<select id="${id}" class="${cls}"><option value="">-- Theo chức danh nghề nghiệp --</option>` +
+                ds.map(b => `<option value="${esc(b.LoaiVC)}" ${b.LoaiVC === val ? 'selected' : ''}>${esc(b.LoaiVC)} · ${esc(b.TenLoai || '')} (${(b.HeSoBac || []).length} bậc)</option>`).join('') + `</select>` +
+                (ds.length ? '' : `<p class="text-[11px] text-red-600 mt-1">Chưa có bảng lương. Thêm ở nút "Danh mục & cấu hình" → Bảng hệ số lương.</p>`) +
+                `<p id="hsf-LoaiVC-hint" class="text-[11px] text-slate-500 mt-1"></p>`;
         } else if (type === 'bac') {
             ctrl = `<select id="${id}" class="${cls}" data-val="${esc(val ?? '')}"></select>`;
         } else if (type === 'textarea') {
@@ -752,7 +805,8 @@
 
         fillBac(true);
         $('hsf-MaCDNN').addEventListener('change', () => { fillBac(false); calcBox(); });
-        $('hsf-BacLuong').addEventListener('change', () => { const v = $('hsf-BacLuong').value; if (v) $('hsf-HeSoLuong').value = heSoBac($('hsf-MaCDNN').value)[+v - 1] ?? ''; calcBox(); });
+        $('hsf-LoaiVC').addEventListener('change', () => { fillBac(false); calcBox(); });
+        $('hsf-BacLuong').addEventListener('change', () => { const v = $('hsf-BacLuong').value; if (v && v !== '__tay') $('hsf-HeSoLuong').value = heSoTheoLoai(loaiDangChon())[+v - 1] ?? ''; if (v === '__tay') $('hsf-HeSoLuong').focus(); calcBox(); });
         $('hsf-MaChucVu').addEventListener('change', calcBox);
         document.querySelector('[data-pane="4"]').addEventListener('input', calcBox);
         calcBox();
@@ -763,11 +817,19 @@
 
     function fillBac(keepSaved) {
         const sel = $('hsf-BacLuong'); if (!sel) return;
-        const arr = heSoBac($('hsf-MaCDNN').value);
+        const loai = loaiDangChon(), arr = heSoTheoLoai(loai);
         const cur = keepSaved ? sel.dataset.val : sel.value;
-        if (!arr.length) { sel.innerHTML = `<option value="${esc(cur || '')}">${cur ? 'Bậc ' + esc(cur) : 'Nhập tay hệ số'}</option>`; return; }
-        sel.innerHTML = `<option value="">-- Chọn bậc --</option>` + arr.map((h, i) => `<option value="${i + 1}" ${String(i + 1) === String(cur) ? 'selected' : ''}>Bậc ${i + 1} · ${(+h).toFixed(2)}</option>`).join('');
-        if (!keepSaved && sel.value) $('hsf-HeSoLuong').value = arr[+sel.value - 1];
+        // Gợi ý: đang dùng bảng nào
+        const hint = $('hsf-LoaiVC-hint');
+        if (hint) {
+            const cd = findCDNN($('hsf-MaCDNN').value);
+            hint.textContent = !loai ? 'Chưa chọn bảng lương và chưa có chức danh nghề nghiệp (tab Công tác).'
+                : ($('hsf-LoaiVC').value ? `Đang dùng bảng ${loai}` : `Tự lấy theo chức danh "${cd ? cd.TenCDNN : ''}": bảng ${loai}`) + (arr.length ? ` · ${arr.length} bậc · nâng bậc ${(S.bangLuong[loai] || {}).SoNamNangBac ?? '?'} năm/lần` : ' · lương thỏa thuận, nhập tay hệ số');
+        }
+        const tay = `<option value="__tay" ${cur === '__tay' || (!arr.length) ? 'selected' : ''}>Nhập tay hệ số</option>`;
+        if (!arr.length) { sel.innerHTML = (cur && cur !== '__tay' ? `<option value="${esc(cur)}" selected>Bậc ${esc(cur)}</option>` : '') + tay; return; }
+        sel.innerHTML = `<option value="">-- Chọn bậc --</option>` + arr.map((h, i) => `<option value="${i + 1}" ${String(i + 1) === String(cur) ? 'selected' : ''}>Bậc ${i + 1} · ${(+h).toFixed(2)}</option>`).join('') + tay;
+        if (!keepSaved && sel.value && sel.value !== '__tay') $('hsf-HeSoLuong').value = arr[+sel.value - 1];
     }
 
     function showTab(i) {
@@ -815,11 +877,10 @@
     function suggestNangBac() {
         const ngay = $('hsf-NgayHuongBac').value;
         if (!ngay) return showToast('Nhập "Ngày hưởng bậc hiện tại" trước.', 'warning');
-        const c = findCDNN($('hsf-MaCDNN').value);
-        const bl = c && S.bangLuong[c.LoaiVC];
+        const loai = loaiDangChon(), bl = S.bangLuong[loai];
         const nam = bl ? (+bl.SoNamNangBac || 0) : 3;
         if (!nam) return showToast('Loại lương thỏa thuận - không tự tính nâng bậc.', 'warning');
-        const arr = heSoBac($('hsf-MaCDNN').value), bac = +$('hsf-BacLuong').value || 0;
+        const arr = heSoTheoLoai(loai), bac = +$('hsf-BacLuong').value || 0;
         if (arr.length && bac >= arr.length) return showToast('Đã ở bậc cuối - xét phụ cấp thâm niên vượt khung (5% sau 3 năm, mỗi năm thêm 1%).', 'warning');
         const d = new Date(ngay + 'T12:00:00'); d.setFullYear(d.getFullYear() + nam);
         $('hsf-NgayNangBacTiep').value = dateToStr(d);
@@ -843,7 +904,13 @@
             const { error: e1 } = await _supabase.from('NhanVien').update(nv).eq('MaNV', m);
             if (e1) throw e1;
             const row = { MaNV: m, ...hs, NgayCapNhat: new Date().toISOString(), NguoiCapNhat: currentUser.HoTen };
-            const { error: e2 } = await _supabase.from('HoSoNhanVien').upsert(row, { onConflict: 'MaNV' });
+            let { error: e2 } = await _supabase.from('HoSoNhanVien').upsert(row, { onConflict: 'MaNV' });
+            if (e2 && /LoaiVC/i.test(e2.message || '')) {
+                // Máy chủ chưa có cột LoaiVC: lưu phần còn lại và nhắc chạy SQL bổ sung
+                const { LoaiVC, ...rest } = row;
+                ({ error: e2 } = await _supabase.from('HoSoNhanVien').upsert(rest, { onConflict: 'MaNV' }));
+                if (!e2) showToast('Chưa lưu được "Bảng lương": cần chạy SQL thêm cột LoaiVC.', 'warning');
+            }
             if (e2) throw e2;
             S.hoso[m] = row;
             [S.users, MOCK_DB.users].forEach(list => {
@@ -1444,6 +1511,9 @@
                 <select id="cfg-hang" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">${[['DB', 'Hạng đặc biệt'], ['1', 'Hạng I'], ['2', 'Hạng II'], ['3', 'Hạng III'], ['4', 'Hạng IV']].map(([v, t]) => `<option value="${v}" ${S.cfg.HangBenhVien === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
                 <div><label class="block text-xs font-medium text-slate-600 mb-1">Lương cơ sở (đồng/tháng)</label>
                 <input id="cfg-lcs" type="number" step="1000" value="${esc(S.cfg.LuongCoSo)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></div>
+                <div class="md:col-span-2"><label class="block text-xs font-medium text-slate-600 mb-1">Mã NV luôn xếp vào Ban Giám đốc (ngoại lệ khi chọn 2 đơn vị, cách nhau dấu phẩy)</label>
+                <input id="cfg-ngoaile" type="text" value="${esc(S.cfg.NgoaiLeBGD ?? '123')}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <p class="text-[11px] text-slate-500 mt-1">${esc(String(S.cfg.NgoaiLeBGD ?? '123').split(/[,;\s]+/).filter(Boolean).map(m => { const u = S.users.find(x => x.MaNV === m.trim()); return u ? `${m} = ${u.HoTen}` : `${m} = (không tìm thấy)`; }).join(' · '))}</p></div>
             </div>`;
             return;
         }
@@ -1472,7 +1542,7 @@
         showGlobalLoading();
         try {
             if (S.dmTab === 'cfg') {
-                const rows = [{ Khoa: 'HangBenhVien', GiaTri: $('cfg-hang').value }, { Khoa: 'LuongCoSo', GiaTri: String(num($('cfg-lcs').value) || 0) }];
+                const rows = [{ Khoa: 'HangBenhVien', GiaTri: $('cfg-hang').value }, { Khoa: 'LuongCoSo', GiaTri: String(num($('cfg-lcs').value) || 0) }, { Khoa: 'NgoaiLeBGD', GiaTri: $('cfg-ngoaile').value.trim() }];
                 const { error } = await _supabase.from('CauHinhHeThong').upsert(rows, { onConflict: 'Khoa' });
                 if (error) throw error;
             } else {
