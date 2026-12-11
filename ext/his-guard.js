@@ -8,13 +8,13 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.5.0',
+    VERSION: '3.7.0',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyAgCiAgICAicm9sZSI6ICJhbm9uIiwKICAgICJpc3MiOiAic3VwYWJhc2UtZGVtbyIsCiAgICAiaWF0IjogMTY0MTc2OTIwMCwKICAgICJleHAiOiAxNzk5NTM1NjAwCn0.dc_X5iR_VP_qT0zsiyj_I_OZ2T9FtRU2BBNWN8Bu4GE',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
     GIO_GIAO_CA: 7,              // Trước 7h sáng tính là ca trực ngày hôm trước
     DUNG_GIO_RA_KHOA: true,      // Lấy giờ theo ô "Ra khoa lúc" (trống thì lấy giờ hiện tại)
-    GIO_HET_HANH_CHINH: 17,      // Từ 18h đến 7h sáng: CHỈ được chọn BS trực, chọn người khác bị chặn hẳn
+    GIO_HET_HANH_CHINH: 18,      // Từ 18h đến 7h sáng: CHỈ được chọn BS trực, chọn người khác bị chặn hẳn
     CANH_BAO_RA_TRUC: true,      // Sau khi đăng nhập: người trực hôm qua (hôm nay ra trực) → hiện thông báo lớn
     GIAY_CHO_DONG: 5             // Số giây phải đợi trước khi bấm được "Đã đọc và đóng"
   };
@@ -25,9 +25,18 @@
   const RA_KHOA_ID = 'txtTHOIGIANKETTHUC';
   const BTN_SELECTOR = ['btnSave', 'btnKyCa', 'btnSaveRv', 'btnSaveCv'].map(id => '#' + id).join(',');
   const FIELDS = {
-    bgd: { sel: 'cboLANHDAOVIENID', txt: 'txtTKLANHDAOVIEN', label: 'Lãnh đạo viện', who: 'Lãnh đạo', title: 'Lãnh đạo viện' },
-    ldk: { sel: 'cboLANHDAOKHOAID', txt: 'txtTKLANHDAOKHOA', label: 'Lãnh đạo khoa', who: 'BS', title: 'Bác sĩ' }
+    bgd: { sel: 'cboLANHDAOVIENID', txt: 'txtTKLANHDAOVIEN', label: 'Lãnh đạo viện', who: 'Lãnh đạo', title: 'Lãnh đạo viện', bgd: true },
+    ldk: { sel: 'cboLANHDAOKHOAID', txt: 'txtTKLANHDAOKHOA', label: 'Lãnh đạo khoa', who: 'BS', title: 'Bác sĩ' },
+    ttr: { sel: 'cboTTRUONG_DVI', txt: '', label: 'Thủ trưởng CSYT', who: 'Lãnh đạo', title: 'Thủ trưởng CSYT', bgd: true },
+    // Người tạo phiếu: danh sách toàn viện dạng "Họ tên - Khoa" → chỉ cảnh báo người đang RA TRỰC
+    ntp: { sel: 'cboNGUOITAOPHIEU', txt: 'txtTKNGTAO', label: 'Người tạo phiếu', who: '', title: 'Người tạo phiếu', raTruc: true }
   };
+  // Tên trong ô: các ô lãnh đạo dạng "MÃ - Họ tên"; ô người tạo phiếu dạng "Họ tên - Khoa"
+  const nameBeforeDash = t => { const i = t.indexOf(' - '); return (i >= 0 ? t.slice(0, i) : t).trim().replace(/^(BS|BSCKI|BSCKII|ThS|TS|DS|ĐD|KTV)\.?\s+/i, ''); };
+  const deptAfterDash = t => { const i = t.indexOf(' - '); return i >= 0 ? t.slice(i + 3).trim() : ''; };
+  const optName = (f, t) => FIELDS[f].raTruc ? nameBeforeDash(t) : nameOfOption(t);
+  const KEYS = Object.keys(FIELDS);
+  const isBlankOpt = o => !o || !o.value || o.value === '-1';   // "Chọn" có value rỗng hoặc -1
 
   // ---------- Tiện ích ----------
   const pad = n => String(n).padStart(2, '0');
@@ -103,6 +112,16 @@
       .filter(isDutyShift)
       .map(s => ({ ...s, HoTen: names.get(s.MaNV) || s.MaNV }));
   });
+  // Toàn viện: ai trực hôm qua mà hôm nay không trực → RA TRỰC hôm nay. Trả về Set MaNV
+  const getRaTrucToanVien = today => cached('ratruc_' + today, 180000, async () => {
+    const yest = addDays(today, -1);
+    const rows = await restAll(`ChiTietLichTruc?select=*&NgayTruc=gte.${yest}&NgayTruc=lt.${addDays(today, 1)}&order=MaNV.asc`);
+    const y = new Set(), t = new Set();
+    rows.map(r => ({ ...r, MaNV: String(r.MaNV).trim(), NgayTruc: normalizeDate(r.NgayTruc) })).filter(isDutyShift)
+      .forEach(r => { if (r.NgayTruc === yest) y.add(r.MaNV); else if (r.NgayTruc === today) t.add(r.MaNV); });
+    return new Set([...y].filter(id => !t.has(id)));
+  });
+
   // Tự nhận ra khoa từ danh sách bác sĩ trong ô Lãnh đạo khoa
   async function detectKhoa(optNames) {
     const nv = await getNV();
@@ -123,8 +142,7 @@
     const view = doc.defaultView;
     const $ = id => doc.getElementById(id);
     let bypass = false, busy = false;
-    const accepted = { bgd: '', ldk: '' };
-    const lastKey = { bgd: '', ldk: '' };
+    const accepted = {}, lastKey = {};
     console.log('[Lịch trực] Đã gắn kiểm tra vào form');
 
     function refTime() { return (CFG.DUNG_GIO_RA_KHOA && parseVN($(RA_KHOA_ID)?.value)) || new Date(); }
@@ -133,7 +151,7 @@
       if (d.getHours() < CFG.GIO_GIAO_CA) d = new Date(d.getTime() - 86400000);
       return ymd(d);
     }
-    const selectedName = sel => { const o = sel.options[sel.selectedIndex]; return o && o.value ? nameOfOption(o.text) : ''; };
+    const selectedName = sel => { const o = sel.options[sel.selectedIndex]; return isBlankOpt(o) ? '' : nameOfOption(o.text); };
 
     // ---------- Kiểm tra 1 ô (Lãnh đạo viện: lịch BGD; Lãnh đạo khoa: lịch của khoa) ----------
     const isAfterHours = () => { const h = refTime().getHours(); return h >= CFG.GIO_HET_HANH_CHINH || h < CFG.GIO_GIAO_CA; };
@@ -142,14 +160,14 @@
       const sel = $(F.sel);
       if (!sel) return null;
       const date = dutyDate(), prev = addDays(date, -1);
-      const optNames = [...sel.options].filter(o => o.value).map(o => nameOfOption(o.text));
+      const optNames = [...sel.options].filter(o => !isBlankOpt(o)).map(o => nameOfOption(o.text));
       const name = selectedName(sel);
       const after = isAfterHours();
       const key = sel.value + '|' + date + '|' + (after ? 'dem' : 'ngay');
       const W = F.who;
       try {
         let maKhoa, tenKhoa;
-        if (f === 'bgd') { maKhoa = CFG.MA_KHOA_BGD; tenKhoa = 'Ban Giám đốc'; }
+        if (F.bgd) { maKhoa = CFG.MA_KHOA_BGD; tenKhoa = 'Ban Giám đốc'; }
         else {
           maKhoa = await detectKhoa(optNames);
           if (!maKhoa) return { status: name ? 'info' : 'empty', key, text: 'ⓘ Không nhận ra khoa từ danh sách bác sĩ (tên trên HIS và phần mềm lịch trực khác nhau?)' };
@@ -200,7 +218,59 @@
         };
       } catch (e) { return { status: 'error', key, text: `ⓘ Không tải được lịch trực (${e.message})` }; }
     }
-    const CHECKS = { bgd: () => checkField('bgd'), ldk: () => checkField('ldk') };
+    // ---------- Người tạo phiếu: cảnh báo người đang RA TRỰC (dò toàn viện) ----------
+    async function checkNguoiTaoPhieu() {
+      const f = 'ntp', sel = $(FIELDS[f].sel);
+      if (!sel) return null;
+      const now = new Date();
+      const today = ymd(now), yest = addDays(today, -1);
+      const o = sel.options[sel.selectedIndex];
+      const name = isBlankOpt(o) ? '' : optName(f, o.text);
+      const dept = isBlankOpt(o) ? '' : deptAfterDash(o.text);
+      const key = sel.value + '|' + today;
+      if (now.getHours() < CFG.GIO_GIAO_CA) return { status: 'empty', key };   // trước 7h chưa có ai ra trực
+      try {
+        const [ra, nv, khoa] = await Promise.all([getRaTrucToanVien(today), getNV(), getKhoa()]);
+        // Một dòng "Họ tên - Khoa" có đang ra trực không (trùng tên → ưu tiên đúng khoa)
+        const isRa = text => {
+          const n = optName(f, text), d = deptAfterDash(text);
+          let cands = nv.filter(x => norm(x.HoTen) === norm(n));
+          if (cands.length > 1 && d) {
+            const k = khoa.find(x => norm(x.TenKhoa) === norm(d));
+            const same = k ? cands.filter(x => x.KhoaList.includes(String(k.MaKhoa).trim())) : [];
+            if (same.length) cands = same;
+          }
+          return cands.some(x => ra.has(x.MaNV));
+        };
+        const list = [];
+        [...sel.options].forEach(op => {
+          if (isBlankOpt(op)) return;
+          const r = isRa(op.text);
+          // Tô đỏ ngay trong danh sách xổ xuống
+          op.style.color = r ? '#b91c1c' : '';
+          op.style.backgroundColor = r ? '#fee2e2' : '';
+          op.style.fontWeight = r ? 'bold' : '';
+          if (r) list.push({ name: optName(f, op.text), dept: deptAfterDash(op.text) });
+        });
+        const panel = { f, raMode: true, today, list };
+        if (!name) return { status: 'empty', panel };
+        if (!isRa(o.text)) return { status: 'ok', key, panel, text: `✔ ${name} không ra trực hôm nay` };
+        return {
+          status: 'block', key, panel,
+          text: `⚠ ${name}${dept ? ' (' + dept + ')' : ''} hôm nay RA TRỰC – không nên chọn làm người tạo phiếu`,
+          modal: {
+            title: '⚠ Người tạo phiếu đang RA TRỰC',
+            lines: [['Người tạo phiếu đang chọn: ', name + (dept ? ' – ' + dept : ''), 'red'],
+              [`đã trực ngày ${vn(yest)}, hôm nay ${vn(today)} là ngày RA TRỰC.`],
+              ['Chọn người ra trực làm người tạo phiếu có thể bị BHXH ', 'XUẤT TOÁN', 'red'],
+              ['Vui lòng chọn người khác.']],
+            fixes: []
+          }
+        };
+      } catch (e) { return { status: 'error', key, text: `ⓘ Không tải được lịch trực (${e.message})` }; }
+    }
+
+    const CHECKS = Object.fromEntries(KEYS.map(k => [k, () => FIELDS[k].raTruc ? checkNguoiTaoPhieu() : checkField(k)]));
 
     // ---------- Dòng trạng thái + bảng bác sĩ ----------
     const COLORS = { deny: ['#fff', '#b91c1c'], ok: ['#065f46', '#d1fae5'], block: ['#991b1b', '#fee2e2'], warn: ['#92400e', '#fef3c7'], info: ['#475569', '#f1f5f9'], error: ['#475569', '#f1f5f9'] };
@@ -222,7 +292,25 @@
         if (!r.text || !COLORS[r.status]) b.style.display = 'none';
         else { const [c, bg] = COLORS[r.status]; b.style.display = 'block'; b.style.color = c; b.style.background = bg; b.textContent = r.text; }
       }
-      if (r.panel) renderPanel(r.panel);
+      if (r.panel) (r.panel.raMode ? renderRaPanel : renderPanel)(r.panel);
+    }
+    function renderRaPanel(p) {
+      const box = ensureBox(p.f, 'lt-panel-' + p.f);
+      if (!box) return;
+      box.style.cssText += ';background:#fff7ed;border:1px solid #fdba74;font-weight:normal;color:#1e293b;margin-top:3px;max-height:90px;overflow:auto;';
+      box.textContent = '';
+      const head = doc.createElement('div');
+      head.style.cssText = 'font-weight:bold;margin-bottom:2px;color:#9a3412;';
+      head.textContent = p.list.length
+        ? `⚠ Ra trực hôm nay ${vnShort(p.today)} – không nên chọn làm người tạo phiếu (${p.list.length} người, tô đỏ trong danh sách):`
+        : `✔ Hôm nay ${vnShort(p.today)} không có ai trong danh sách đang ra trực`;
+      box.appendChild(head);
+      p.list.forEach(x => {
+        const chip = doc.createElement('span');
+        chip.textContent = x.name + (x.dept ? ' – ' + x.dept : '');
+        chip.style.cssText = 'display:inline-block;margin:2px 3px 0 0;padding:1px 6px;border-radius:10px;background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;';
+        box.appendChild(chip);
+      });
     }
     function renderPanel(p) {
       const W = FIELDS[p.f].who;
@@ -232,7 +320,7 @@
       box.textContent = '';
       const head = doc.createElement('div');
       head.style.cssText = 'font-weight:bold;margin-bottom:2px;';
-      head.textContent = `${p.f === 'bgd' ? 'Ban Giám đốc' : 'Bác sĩ ' + p.tenKhoa} — trực ${vnShort(p.date)}: ${p.today.join(', ') || 'chưa có lịch'}` +
+      head.textContent = `${FIELDS[p.f].bgd ? 'Ban Giám đốc' : 'Bác sĩ ' + p.tenKhoa} — trực ${vnShort(p.date)}: ${p.today.join(', ') || 'chưa có lịch'}` +
         (p.after ? `  (sau ${CFG.GIO_HET_HANH_CHINH}h chỉ được chọn ${W} trực)` : '');
       if (p.after) head.style.color = '#b91c1c';
       box.appendChild(head);
@@ -320,26 +408,26 @@
     }
 
     // ---------- Đổi lựa chọn trong ô ----------
-    const findOption = (sel, name) => [...sel.options].find(o => o.value && norm(nameOfOption(o.text)) === norm(name));
+    const findOption = (sel, name, f) => [...sel.options].find(o => !isBlankOpt(o) && norm(optName(f, o.text)) === norm(name));
     const fire = (el, type) => el.dispatchEvent(new view.Event(type, { bubbles: true }));
     async function fixField(f, name, showToast) {
       const sel = $(FIELDS[f].sel);
       if (!sel) return;
-      let opt = findOption(sel, name);
+      let opt = findOption(sel, name, f);
       if (!opt) { // danh sách đang bị lọc bởi ô tìm kiếm → xóa lọc rồi tìm lại
-        const txt = $(FIELDS[f].txt);
+        const txt = FIELDS[f].txt && $(FIELDS[f].txt);
         if (txt) {
           txt.value = '';
           ['input', 'keyup', 'change'].forEach(t => fire(txt, t));
           await new Promise(r => setTimeout(r, 300));
-          opt = findOption(sel, name);
+          opt = findOption(sel, name, f);
         }
       }
       if (!opt) { toast(`Không tìm thấy "${name}" trong danh sách ${FIELDS[f].label}, vui lòng chọn tay.`); return; }
       sel.value = opt.value;
       fixing = true;
       try { fire(sel, 'change'); } finally { fixing = false; }
-      const txt = $(FIELDS[f].txt);
+      const txt = FIELDS[f].txt && $(FIELDS[f].txt);
       if (txt && txt.value && codeOfOption(opt.text)) txt.value = codeOfOption(opt.text);
       accepted[f] = '';
       await refresh(f, true);
@@ -354,7 +442,7 @@
       if (busy) return;
       busy = true;
       try {
-        for (const f of ['bgd', 'ldk']) {
+        for (const f of KEYS) {
           const r = await CHECKS[f]();
           render(f, r);
           if (!r) continue;
@@ -372,7 +460,7 @@
     const clickWithBypass = btn => { bypass = true; try { btn.click(); } finally { bypass = false; } };
 
     view.addEventListener('click', e => {
-      if (bypass || (!$(FIELDS.bgd.sel) && !$(FIELDS.ldk.sel))) return;
+      if (bypass || !KEYS.some(k => $(FIELDS[k].sel))) return;
       const btn = e.target && e.target.closest && e.target.closest(BTN_SELECTOR);
       if (!btn || btn.disabled) return;
       e.preventDefault();
@@ -392,8 +480,8 @@
     // Đổi lựa chọn → kiểm tra lại; chọn người không hợp lệ → cảnh báo NGAY
     doc.addEventListener('change', async e => {
       const id = e.target && e.target.id;
-      if (id === RA_KHOA_ID) { refresh('bgd', true); refresh('ldk', true); return; }
-      const f = id === FIELDS.bgd.sel ? 'bgd' : id === FIELDS.ldk.sel ? 'ldk' : '';
+      if (id === RA_KHOA_ID) { KEYS.forEach(k => refresh(k, true)); return; }
+      const f = KEYS.find(k => FIELDS[k].sel === id);
       if (!f) return;
       const r = await refresh(f, true);
       if (!fixing && r && r.modal && (r.status === 'deny' || (r.status === 'block' && r.key !== accepted[f]))) {
@@ -404,9 +492,9 @@
 
     const timer = setInterval(() => {
       if (!doc.defaultView) { clearInterval(timer); return; }
-      refresh('bgd', false); refresh('ldk', false);
+      KEYS.forEach(k => refresh(k, false));
     }, 2000);
-    refresh('bgd', true); refresh('ldk', true);
+    KEYS.forEach(k => refresh(k, true));
   }
 
   // =================================================================
@@ -520,7 +608,7 @@
     try {
       const root = doc.documentElement;
       if (doc.getElementById('footer-content-fullname')) checkRaTruc(doc);
-      if (root && (doc.getElementById(FIELDS.bgd.sel) || doc.getElementById(FIELDS.ldk.sel)) && !root.hasAttribute('data-lt-guard')) {
+      if (root && KEYS.some(k => doc.getElementById(FIELDS[k].sel)) && !root.hasAttribute('data-lt-guard')) {
         root.setAttribute('data-lt-guard', CFG.VERSION);
         attach(doc);
       }
