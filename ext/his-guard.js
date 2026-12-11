@@ -14,7 +14,7 @@
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
     GIO_GIAO_CA: 7,              // Trước 7h sáng tính là ca trực ngày hôm trước
     DUNG_GIO_RA_KHOA: true,      // Lấy giờ theo ô "Ra khoa lúc" (trống thì lấy giờ hiện tại)
-    GIO_HET_HANH_CHINH: 18,      // Từ 18h đến 7h sáng: CHỈ được chọn BS trực, chọn người khác bị chặn hẳn
+    GIO_HET_HANH_CHINH: 17,      // Từ 17h đến 7h sáng: CHỈ được chọn BS trực, chọn người khác bị chặn hẳn
     CANH_BAO_RA_TRUC: true,      // Sau khi đăng nhập: người trực hôm qua (hôm nay ra trực) → hiện thông báo lớn
     GIAY_CHO_DONG: 5             // Số giây phải đợi trước khi bấm được "Đã đọc và đóng"
   };
