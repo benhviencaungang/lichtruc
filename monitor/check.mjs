@@ -18,20 +18,31 @@ const CONFIG = {
   smtpPass: process.env.SMTP_PASS || '',
   mailTo: (process.env.MAIL_TO || 'tranquochuy.c@gmail.com').trim(),
   dryRun: String(process.env.DRY_RUN || '').toLowerCase() === 'true',
+  slowPageMs: Number(process.env.SLOW_PAGE_MS || 10000),
+  slowApiMs: Number(process.env.SLOW_API_MS || 3000),
   githubRunUrl:
     process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
       ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
       : '',
 };
 
+const CORE_TABLES = [
+  { table: 'KhoaPhong', requireNonEmpty: true },
+  { table: 'NhanVien', requireNonEmpty: true },
+  { table: 'LichTruc', requireNonEmpty: false },
+  { table: 'ChiTietLichTruc', requireNonEmpty: false },
+  { table: 'ThongBao', requireNonEmpty: false },
+  { table: 'profiles', requireNonEmpty: false },
+];
+
 const SUBPAGES = [
   { path: 'index.html', name: 'Trang chủ (Sau đăng nhập)', waitMs: 2500 },
-  { path: 'chamcong.html', name: 'Bảng Chấm Công', waitMs: 2500 },
-  { path: 'congtruc.html', name: 'Phiếu Bồi Dưỡng Trực Khoa', waitMs: 2500 },
-  { path: 'chinhsua.html', name: 'Phiếu Yêu Cầu Hỗ Trợ', waitMs: 2000 },
-  { path: 'dieukhien.html', name: 'AI Trợ Lý Dữ Liệu', waitMs: 2000 },
-  { path: 'QuanLyNV.html', name: 'Quản lý Nhân viên', waitMs: 2500 },
-  { path: 'TinhLuong.html', name: 'Tính Lương', waitMs: 2500 },
+  { path: 'chamcong.html', name: 'Bảng Chấm Công', waitMs: 3000, tbodyId: 'report-tbody', loadingId: 'loading-screen' },
+  { path: 'congtruc.html', name: 'Phiếu Bồi Dưỡng Trực Khoa', waitMs: 3000, tbodyId: 'report-tbody', loadingId: 'loading-screen' },
+  { path: 'chinhsua.html', name: 'Phiếu Yêu Cầu Hỗ Trợ', waitMs: 2500, tbodyId: 'ticket-table-body' },
+  { path: 'dieukhien.html', name: 'AI Trợ Lý Dữ Liệu', waitMs: 2500 },
+  { path: 'QuanLyNV.html', name: 'Quản lý Nhân viên', waitMs: 3000, tbodyId: 'hsnv-tbody', searchInputId: 'hsnv-f-q' },
+  { path: 'TinhLuong.html', name: 'Tính Lương', waitMs: 3000, tbodyId: 'luong-tbody', checkInfinity: true },
 ];
 
 function ensureTrailingSlash(url) {
@@ -77,17 +88,19 @@ async function checkSupabaseApi(supabaseUrl) {
     const ms = Date.now() - start;
     const body = await res.text().catch(() => '');
     const ok = res.status >= 200 && res.status < 500;
+    const status = !ok ? 'FAIL' : ms > CONFIG.slowApiMs ? 'WARN' : 'PASS';
+    const baseMsg = ok
+      ? res.status === 401
+        ? 'Máy chủ Supabase đang hoạt động (HTTP 401 - cổng bảo vệ phản hồi)'
+        : `Kết nối bình thường (${body.slice(0, 80) || 'OK'})`
+      : `HTTP ${res.status}: ${body.slice(0, 120)}`;
     return {
       name: 'Supabase API',
       target,
-      status: ok ? 'PASS' : 'FAIL',
+      status,
       httpStatus: res.status,
       durationMs: ms,
-      note: ok
-        ? res.status === 401
-          ? 'Máy chủ Supabase đang hoạt động (HTTP 401 - cổng bảo vệ phản hồi)'
-          : `Kết nối bình thường (${body.slice(0, 80) || 'OK'})`
-        : `HTTP ${res.status}: ${body.slice(0, 120)}`,
+      note: ms > CONFIG.slowApiMs ? `${baseMsg} | Phản hồi chậm (${ms} ms)` : baseMsg,
     };
   } catch (err) {
     return {
@@ -119,7 +132,6 @@ function createCollector(page, baseUrl, supabaseUrl) {
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
       const text = msg.text();
-      // Bỏ qua thông báo lỗi resource chung đã được bắt chi tiết ở listener response
       if (!text.startsWith('Failed to load resource:')) {
         state.consoleErrors.push(text);
       }
@@ -198,12 +210,65 @@ async function navigateAndWait(page, url, waitMs = 2000) {
   }
 }
 
+async function inspectDomQuality(page, opts = {}) {
+  return page.evaluate(({ tbodyId, loadingId, checkInfinity, checkOverflow }) => {
+    const visibleText = (document.body?.innerText || '').trim();
+    const brokenImages = Array.from(document.querySelectorAll('img'))
+      .filter((img) => img.offsetParent !== null && (!img.complete || img.naturalWidth === 0))
+      .map((img) => img.getAttribute('src') || img.getAttribute('alt') || 'img');
+
+    const leakedTokens = [];
+    if (/\bNaN\b/.test(visibleText)) leakedTokens.push('NaN');
+    if (/\bundefined\b/.test(visibleText)) leakedTokens.push('undefined');
+    if (/\[object Object\]/.test(visibleText)) leakedTokens.push('[object Object]');
+    if (/\b(TypeError|ReferenceError|SyntaxError):/.test(visibleText)) leakedTokens.push('JS Error Text');
+    if (checkInfinity && /\bInfinity\b/.test(visibleText)) leakedTokens.push('Infinity');
+
+    let stuckLoading = false;
+    if (loadingId) {
+      const loadingEl = document.getElementById(loadingId);
+      if (loadingEl && !loadingEl.classList.contains('hidden') && loadingEl.offsetParent !== null) {
+        stuckLoading = true;
+      }
+    }
+
+    let rowCount = null;
+    if (tbodyId) {
+      const tbody = document.getElementById(tbodyId);
+      rowCount = tbody ? tbody.querySelectorAll('tr').length : -1;
+    }
+
+    const overflowPx = checkOverflow
+      ? Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+      : 0;
+
+    return {
+      title: document.title,
+      textLen: visibleText.length,
+      brokenImages,
+      leakedTokens,
+      stuckLoading,
+      rowCount,
+      overflowPx,
+    };
+  }, opts).catch(() => ({
+    title: '',
+    textLen: 0,
+    brokenImages: [],
+    leakedTokens: [],
+    stuckLoading: false,
+    rowCount: null,
+    overflowPx: 0,
+  }));
+}
+
 function classifyPageResult({ name, path: pagePath, nav, errs, extraNote = '', forceStatus = null }) {
   const internalHttpErrs = errs.httpErrors.filter((e) => e.isInternal);
   const externalHttpErrs = errs.httpErrors.filter((e) => !e.isInternal);
   const internalNetFails = errs.networkFailures.filter((e) => e.isInternal);
   const externalNetFails = errs.networkFailures.filter((e) => !e.isInternal);
 
+  const isSlow = nav.durationMs > CONFIG.slowPageMs;
   const hasCritical =
     forceStatus === 'FAIL' ||
     Boolean(nav.navError) ||
@@ -215,12 +280,17 @@ function classifyPageResult({ name, path: pagePath, nav, errs, extraNote = '', f
 
   const hasWarning =
     forceStatus === 'WARN' ||
+    isSlow ||
     errs.consoleErrors.length > 0 ||
     externalHttpErrs.length > 0 ||
     externalNetFails.length > 0;
 
   const status = hasCritical ? 'FAIL' : hasWarning ? 'WARN' : 'PASS';
-  const combinedNote = nav.navError ? `Lỗi điều hướng: ${nav.navError}${extraNote ? ` | ${extraNote}` : ''}` : extraNote;
+  const slowNote = isSlow ? ` | Tải chậm (${nav.durationMs} ms)` : '';
+  const combinedNote = nav.navError
+    ? `Lỗi điều hướng: ${nav.navError}${extraNote ? ` | ${extraNote}` : ''}`
+    : `${extraNote}${slowNote}`;
+
   return {
     name,
     path: pagePath,
@@ -237,15 +307,14 @@ function classifyPageResult({ name, path: pagePath, nav, errs, extraNote = '', f
   };
 }
 
-async function checkPublicAndAuthGuard(browser, collectorRef) {
+async function checkPublicAndResponsive(browser) {
+  const results = [];
+
+  // 1. Desktop - Trang chủ chưa đăng nhập
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await context.newPage();
   const collector = createCollector(page, CONFIG.baseUrl, CONFIG.supabaseUrl);
-  collectorRef.current = collector;
 
-  const results = [];
-
-  // 1. Trang chủ công khai (chưa đăng nhập)
   collector.reset();
   let nav = await navigateAndWait(page, CONFIG.baseUrl, 2000);
   const loginCheck = await page.evaluate(() => {
@@ -257,11 +326,14 @@ async function checkPublicAndAuthGuard(browser, collectorRef) {
       hasLoginScreen: Boolean(loginScreen && !loginScreen.classList.contains('hidden')),
       hasInputs: Boolean(username && password && btnLogin),
       hasSupabase: typeof window._supabase !== 'undefined' && window._supabase !== null,
-      title: document.title,
+      hasTailwind: Boolean(document.querySelector('script[src*="tailwindcss"]')),
+      hasLucide: typeof window.lucide !== 'undefined',
+      isHttps: window.location.protocol === 'https:',
     };
-  });
+  }).catch(() => ({}));
+  const dom = await inspectDomQuality(page);
 
-  let landingNote = `Title: ${loginCheck.title}`;
+  let landingNote = `Title: ${dom.title}`;
   let landingForce = null;
   if (!loginCheck.hasLoginScreen || !loginCheck.hasInputs) {
     landingForce = 'FAIL';
@@ -269,24 +341,28 @@ async function checkPublicAndAuthGuard(browser, collectorRef) {
   } else if (!loginCheck.hasSupabase) {
     landingForce = 'FAIL';
     landingNote += ' | Không khởi tạo được _supabase client';
+  } else if (dom.brokenImages.length > 0) {
+    landingForce = 'WARN';
+    landingNote += ` | Ảnh lỗi: ${dom.brokenImages.join(', ')}`;
+  } else if (dom.leakedTokens.length > 0) {
+    landingForce = 'FAIL';
+    landingNote += ` | Hiển thị chuỗi lỗi trên UI: ${dom.leakedTokens.join(', ')}`;
   } else {
-    landingNote += ' | Form đăng nhập & Supabase client sẵn sàng';
+    landingNote += ` | Form đăng nhập, Supabase, Lucide${loginCheck.isHttps ? ', HTTPS' : ''} sẵn sàng`;
   }
 
   const landingRes = classifyPageResult({
-    name: 'Trang chủ (Chưa đăng nhập)',
+    name: 'Trang chủ Desktop (Chưa đăng nhập)',
     path: 'index.html',
     nav,
     errs: collector.snapshot(),
     extraNote: landingNote,
     forceStatus: landingForce,
   });
-  if (landingRes.status === 'FAIL') {
-    landingRes.screenshot = await saveScreenshot(page, 'landing_fail');
-  }
+  if (landingRes.status === 'FAIL') landingRes.screenshot = await saveScreenshot(page, 'landing_desktop_fail');
   results.push(landingRes);
 
-  // 2. Kiểm tra bảo vệ trang con khi chưa đăng nhập
+  // 2. Auth Guard trên chamcong.html
   collector.reset();
   nav = await navigateAndWait(page, `${CONFIG.baseUrl}chamcong.html`, 2000);
   const guardCheck = await page.evaluate(() => {
@@ -301,16 +377,197 @@ async function checkPublicAndAuthGuard(browser, collectorRef) {
     nav,
     errs: collector.snapshot(),
     extraNote: guardProtected
-      ? (redirectedToLogin ? 'Chuyển hướng về trang đăng nhập đúng thiết kế' : 'Hiển thị màn hình yêu cầu đăng nhập đúng thiết kế')
-      : `Không thấy chặn truy cập khi chưa đăng nhập (URL hiện tại: ${nav.finalUrl})`,
+      ? redirectedToLogin
+        ? 'Chuyển hướng về trang đăng nhập đúng thiết kế'
+        : 'Hiển thị màn hình yêu cầu đăng nhập đúng thiết kế'
+      : `Không thấy chặn truy cập khi chưa đăng nhập (URL: ${nav.finalUrl})`,
     forceStatus: guardProtected ? null : 'WARN',
   });
-  if (guardRes.status === 'FAIL') {
-    guardRes.screenshot = await saveScreenshot(page, 'auth_guard_fail');
-  }
+  if (guardRes.status === 'FAIL') guardRes.screenshot = await saveScreenshot(page, 'auth_guard_fail');
   results.push(guardRes);
-
   await context.close();
+
+  // 3. Mobile Responsive (390x844)
+  const mobileCtx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const mobilePage = await mobileCtx.newPage();
+  const mobileCollector = createCollector(mobilePage, CONFIG.baseUrl, CONFIG.supabaseUrl);
+  mobileCollector.reset();
+  const mobileNav = await navigateAndWait(mobilePage, CONFIG.baseUrl, 2000);
+  const mobileDom = await inspectDomQuality(mobilePage, { checkOverflow: true });
+  const mobileForce = mobileDom.overflowPx > 16 ? 'WARN' : null;
+  const mobileNote =
+    mobileDom.overflowPx > 16
+      ? `Tràn chiều ngang mobile ${mobileDom.overflowPx}px`
+      : 'Hiển thị mobile (390x844) cân đối, không tràn ngang';
+  const mobileRes = classifyPageResult({
+    name: 'Giao diện Mobile (390x844)',
+    path: 'index.html (mobile)',
+    nav: mobileNav,
+    errs: mobileCollector.snapshot(),
+    extraNote: mobileNote,
+    forceStatus: mobileForce,
+  });
+  if (mobileRes.status === 'FAIL') mobileRes.screenshot = await saveScreenshot(mobilePage, 'mobile_fail');
+  results.push(mobileRes);
+  await mobileCtx.close();
+
+  return results;
+}
+
+async function checkSupabaseTablesReadOnly(page) {
+  const start = Date.now();
+  const tableResults = await page.evaluate(async (tables) => {
+    if (!window._supabase) return { error: 'Thiếu _supabase client', rows: [] };
+    const rows = [];
+    for (const item of tables) {
+      const t0 = performance.now();
+      try {
+        const { count, error } = await window._supabase
+          .from(item.table)
+          .select('*', { count: 'exact', head: true });
+        rows.push({
+          table: item.table,
+          requireNonEmpty: item.requireNonEmpty,
+          count: count ?? 0,
+          error: error ? error.message : '',
+          ms: Math.round(performance.now() - t0),
+        });
+      } catch (e) {
+        rows.push({
+          table: item.table,
+          requireNonEmpty: item.requireNonEmpty,
+          count: 0,
+          error: e?.message || String(e),
+          ms: Math.round(performance.now() - t0),
+        });
+      }
+    }
+    return { error: '', rows };
+  }, CORE_TABLES);
+
+  const durationMs = Date.now() - start;
+  if (tableResults.error) {
+    return {
+      name: 'Kiểm tra dữ liệu các bảng Supabase (Chỉ đọc)',
+      path: 'Supabase Tables',
+      status: 'FAIL',
+      httpStatus: 0,
+      durationMs,
+      pageErrors: [],
+      consoleErrors: [],
+      httpErrors: [],
+      networkFailures: [],
+      note: tableResults.error,
+      screenshot: null,
+    };
+  }
+
+  const failedTables = tableResults.rows.filter((r) => r.error || (r.requireNonEmpty && r.count === 0));
+  const summaryParts = tableResults.rows.map(
+    (r) => `${r.table}: ${r.error ? `LỖI (${r.error})` : `${r.count} dòng`}`
+  );
+  return {
+    name: 'Dữ liệu & Quyền đọc bảng Supabase (6 bảng lõi)',
+    path: 'Supabase SELECT',
+    status: failedTables.length > 0 ? 'FAIL' : durationMs > CONFIG.slowApiMs * 2 ? 'WARN' : 'PASS',
+    httpStatus: failedTables.length > 0 ? 500 : 200,
+    durationMs,
+    pageErrors: [],
+    consoleErrors: [],
+    httpErrors: [],
+    networkFailures: [],
+    note: summaryParts.join(' | '),
+    screenshot: null,
+  };
+}
+
+async function checkIndexViews(page, collector) {
+  const buttons = await page.evaluate(() => {
+    const btns = Array.from(document.querySelectorAll('#sidebar button[onclick*="switchView("]'));
+    const seen = new Set();
+    const out = [];
+    for (const b of btns) {
+      if (b.offsetParent === null) continue;
+      const onclick = b.getAttribute('onclick') || '';
+      const m = onclick.match(/switchView\(['"]([^'"]+)['"]\)/);
+      if (!m || seen.has(m[1])) continue;
+      seen.add(m[1]);
+      out.push({ viewId: m[1], label: b.innerText.trim().replace(/\s+/g, ' ') });
+    }
+    return out;
+  });
+
+  if (buttons.length === 0) {
+    return [
+      {
+        name: 'Kiểm tra các tab trong Sidebar',
+        path: 'index.html#views',
+        status: 'WARN',
+        httpStatus: 200,
+        durationMs: 0,
+        pageErrors: [],
+        consoleErrors: [],
+        httpErrors: [],
+        networkFailures: [],
+        note: 'Không tìm thấy nút switchView hiển thị trong sidebar',
+        screenshot: null,
+      },
+    ];
+  }
+
+  const results = [];
+  for (const btn of buttons) {
+    collector.reset();
+    const t0 = Date.now();
+    await page.evaluate((viewId) => {
+      if (typeof window.switchView === 'function') window.switchView(viewId);
+    }, btn.viewId);
+    await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {});
+    await page.waitForTimeout(1000);
+
+    const viewCheck = await page.evaluate((viewId) => {
+      const el = document.getElementById(viewId);
+      const visible = Boolean(el && !el.classList.contains('hidden'));
+      const canvases = el ? Array.from(el.querySelectorAll('canvas')) : [];
+      const badCanvases = canvases.filter((c) => c.offsetParent !== null && (c.width === 0 || c.height === 0)).length;
+      const text = (el?.innerText || '').trim();
+      const leaked = [];
+      if (/\bNaN\b/.test(text)) leaked.push('NaN');
+      if (/\bundefined\b/.test(text)) leaked.push('undefined');
+      if (/\[object Object\]/.test(text)) leaked.push('[object Object]');
+      return { visible, textLen: text.length, canvasCount: canvases.length, badCanvases, leaked };
+    }, btn.viewId);
+
+    let forceStatus = null;
+    let note = `Tab ${btn.viewId}`;
+    if (!viewCheck.visible) {
+      forceStatus = 'FAIL';
+      note += ' | Không mở được khung nội dung';
+    } else if (viewCheck.leaked.length > 0) {
+      forceStatus = 'FAIL';
+      note += ` | Lỗi hiển thị chuỗi: ${viewCheck.leaked.join(', ')}`;
+    } else if (viewCheck.badCanvases > 0) {
+      forceStatus = 'WARN';
+      note += ` | ${viewCheck.badCanvases} biểu đồ chưa vẽ kích thước`;
+    } else {
+      note += ` | Hiển thị tốt${viewCheck.canvasCount > 0 ? ` (${viewCheck.canvasCount} biểu đồ)` : ''}`;
+    }
+
+    const res = classifyPageResult({
+      name: `Tab Menu: ${btn.label || btn.viewId}`,
+      path: `index.html#${btn.viewId}`,
+      nav: { httpStatus: 200, durationMs: Date.now() - t0, finalUrl: page.url(), navError: '' },
+      errs: collector.snapshot(),
+      extraNote: note,
+      forceStatus,
+    });
+    if (res.status === 'FAIL') res.screenshot = await saveScreenshot(page, `view_${btn.viewId}`);
+    results.push(res);
+  }
   return results;
 }
 
@@ -318,7 +575,7 @@ async function checkAuthenticatedFlows(browser) {
   const results = [];
   if (!CONFIG.testUsername || !CONFIG.testPassword) {
     results.push({
-      name: 'Đăng nhập & Kiểm tra trang con',
+      name: 'Đăng nhập & Kiểm tra chuyên sâu sau đăng nhập',
       path: 'ALL_SUBPAGES',
       status: 'WARN',
       httpStatus: 0,
@@ -328,7 +585,7 @@ async function checkAuthenticatedFlows(browser) {
       consoleErrors: [],
       httpErrors: [],
       networkFailures: [],
-      note: 'Chưa cấu hình GitHub Secrets TEST_USERNAME / TEST_PASSWORD nên bỏ qua bước kiểm tra sau đăng nhập.',
+      note: 'Chưa cấu hình GitHub Secrets TEST_USERNAME / TEST_PASSWORD nên bỏ qua kiểm tra dữ liệu, tab menu và 7 trang con.',
       screenshot: null,
     });
     return { results, userInfo: null };
@@ -338,7 +595,7 @@ async function checkAuthenticatedFlows(browser) {
   const page = await context.newPage();
   const collector = createCollector(page, CONFIG.baseUrl, CONFIG.supabaseUrl);
 
-  // Bước đăng nhập tại index.html
+  // 1. Đăng nhập
   collector.reset();
   const loginNav = await navigateAndWait(page, CONFIG.baseUrl, 1500);
   await page.fill('#username', CONFIG.testUsername);
@@ -362,14 +619,14 @@ async function checkAuthenticatedFlows(browser) {
     loginFailReason = await page.evaluate(() => {
       const toasts = Array.from(document.querySelectorAll('#toast-container > div, .toast, [role="alert"]'));
       return toasts.map((el) => el.textContent.trim()).filter(Boolean).join(' | ');
-    });
+    }).catch(() => '');
   }
 
   await page.waitForTimeout(2000);
   const userInfo = await page.evaluate(() => ({
     fullname: document.getElementById('user-fullname')?.textContent?.trim() || '',
     role: document.getElementById('user-role')?.textContent?.trim() || '',
-  }));
+  })).catch(() => ({ fullname: '', role: '' }));
 
   const loginRes = classifyPageResult({
     name: 'Đăng nhập hệ thống',
@@ -389,41 +646,81 @@ async function checkAuthenticatedFlows(browser) {
   }
   results.push(loginRes);
 
-  // Kiểm tra lần lượt từng trang con
+  // 2. Kiểm tra đọc dữ liệu các bảng Supabase lõi
+  results.push(await checkSupabaseTablesReadOnly(page));
+
+  // 3. Kiểm tra toàn bộ tab menu trong index.html
+  const viewResults = await checkIndexViews(page, collector);
+  results.push(...viewResults);
+
+  // 4. Kiểm tra chuyên sâu từng trang con
   for (const sub of SUBPAGES) {
     collector.reset();
     const targetUrl = `${CONFIG.baseUrl}${sub.path}`;
     const nav = await navigateAndWait(page, targetUrl, sub.waitMs);
 
-    const domState = await page.evaluate(() => {
+    const domState = await inspectDomQuality(page, {
+      tbodyId: sub.tbodyId,
+      loadingId: sub.loadingId,
+      checkInfinity: Boolean(sub.checkInfinity),
+    });
+
+    const authChecks = await page.evaluate(() => {
       const bodyText = (document.body?.innerText || '').trim();
       const loginScreen = document.getElementById('login-screen');
-      const isLoginVisible = Boolean(loginScreen && !loginScreen.classList.contains('hidden'));
-      const noAccess =
-        bodyText.includes('Không có quyền truy cập') ||
-        bodyText.includes('Bạn chưa đăng nhập');
       return {
-        isLoginVisible,
-        noAccess,
-        textLen: bodyText.length,
-        title: document.title,
+        isLoginVisible: Boolean(loginScreen && !loginScreen.classList.contains('hidden')),
+        noAccess:
+          bodyText.includes('Không có quyền truy cập') ||
+          bodyText.includes('Bạn chưa đăng nhập'),
       };
-    });
+    }).catch(() => ({ isLoginVisible: false, noAccess: false }));
+
+    let extraActionNote = '';
+    let searchWorked = true;
+    if (sub.searchInputId && !authChecks.noAccess && !authChecks.isLoginVisible) {
+      try {
+        const searchEl = page.locator(`#${sub.searchInputId}`);
+        if ((await searchEl.count()) > 0 && (await searchEl.isVisible())) {
+          await searchEl.fill('Nguyen');
+          await page.waitForTimeout(400);
+          const filteredRows = await page.locator(`#${sub.tbodyId} tr`).count();
+          await searchEl.fill('');
+          await page.waitForTimeout(400);
+          extraActionNote = ` | Tìm kiếm thử 'Nguyen': ${filteredRows} dòng`;
+        }
+      } catch {
+        searchWorked = false;
+      }
+    }
 
     let forceStatus = null;
     let note = `Title: ${domState.title}`;
 
-    if (domState.isLoginVisible || (!sub.path.startsWith('index') && nav.finalUrl.includes('index.html'))) {
+    if (authChecks.isLoginVisible || (!sub.path.startsWith('index') && nav.finalUrl.includes('index.html'))) {
       forceStatus = 'FAIL';
       note += ' | Bị mất phiên đăng nhập / chuyển về trang login';
-    } else if (domState.noAccess) {
+    } else if (authChecks.noAccess) {
       forceStatus = 'WARN';
       note += ' | Tài khoản test không có quyền vào mục này (hiển thị thông báo phân quyền)';
+    } else if (domState.stuckLoading) {
+      forceStatus = 'FAIL';
+      note += ' | Trang bị treo ở màn hình đang tải (#loading-screen)';
+    } else if (domState.leakedTokens.length > 0) {
+      forceStatus = 'FAIL';
+      note += ` | Lỗi dữ liệu trên giao diện: ${domState.leakedTokens.join(', ')}`;
     } else if (domState.textLen < 30) {
       forceStatus = 'FAIL';
       note += ' | Nội dung trang trống bất thường';
+    } else if (!searchWorked) {
+      forceStatus = 'WARN';
+      note += ' | Không kiểm tra được ô tìm kiếm';
+    } else if (domState.brokenImages.length > 0) {
+      forceStatus = 'WARN';
+      note += ` | Ảnh lỗi: ${domState.brokenImages.join(', ')}`;
     } else {
-      note += ' | Tải trang & hiển thị giao diện bình thường';
+      const rowInfo = domState.rowCount !== null && domState.rowCount >= 0 ? ` | Bảng dữ liệu: ${domState.rowCount} dòng` : '';
+      note += ` | Tải & render sạch${rowInfo}${extraActionNote}`;
     }
 
     const res = classifyPageResult({
@@ -434,11 +731,44 @@ async function checkAuthenticatedFlows(browser) {
       extraNote: note,
       forceStatus,
     });
-    if (res.status === 'FAIL') {
-      res.screenshot = await saveScreenshot(page, `sub_${sub.path}`);
-    }
+    if (res.status === 'FAIL') res.screenshot = await saveScreenshot(page, `sub_${sub.path}`);
     results.push(res);
   }
+
+  // 5. Kiểm tra luồng Đăng xuất (quay về index.html và bấm logout)
+  collector.reset();
+  const logoutNav = await navigateAndWait(page, `${CONFIG.baseUrl}index.html`, 1500);
+  const logoutStart = Date.now();
+  let logoutOk = false;
+  try {
+    await page.evaluate(async () => {
+      if (typeof window.logout === 'function') await window.logout();
+      else if (window._supabase?.auth) await window._supabase.auth.signOut();
+    });
+    await page.waitForTimeout(1500);
+    const afterLogout = await page.evaluate(() => ({
+      hasCurrentUser: Boolean(localStorage.getItem('currentUser')),
+      loginVisible: Boolean(
+        document.getElementById('login-screen') &&
+          !document.getElementById('login-screen').classList.contains('hidden')
+      ),
+    }));
+    logoutOk = !afterLogout.hasCurrentUser && afterLogout.loginVisible;
+  } catch {
+    logoutOk = false;
+  }
+  results.push(
+    classifyPageResult({
+      name: 'Đăng xuất & Dọn phiên (Logout)',
+      path: 'index.html (logout)',
+      nav: { ...logoutNav, durationMs: Date.now() - logoutStart },
+      errs: collector.snapshot(),
+      extraNote: logoutOk
+        ? 'Đăng xuất sạch localStorage.currentUser và quay về màn hình login'
+        : 'Chưa xác nhận được trạng thái quay về màn hình login sau đăng xuất',
+      forceStatus: logoutOk ? null : 'WARN',
+    })
+  );
 
   await context.close();
   return { results, userInfo };
@@ -494,7 +824,7 @@ function buildHtmlReport(summary) {
     summary.overall === 'PASS' ? '#0d9488' : summary.overall === 'WARN' ? '#d97706' : '#dc2626';
   const bannerTitle =
     summary.overall === 'PASS'
-      ? 'HỆ THỐNG HOẠT ĐỘNG BÌNH THƯỜNG'
+      ? 'HỆ THỐNG HOẠT ĐỘNG BÌNH THƯỜNG (KIỂM TRA CHUYÊN SÂU)'
       : summary.overall === 'WARN'
         ? 'HOẠT ĐỘNG CÓ CẢNH BÁO'
         : 'PHÁT HIỆN LỖI CẦN KIỂM TRA';
@@ -527,9 +857,9 @@ function buildHtmlReport(summary) {
   return `<!DOCTYPE html>
 <html lang="vi">
 <body style="font-family:Arial,Helvetica,sans-serif;color:#1e293b;background:#f8fafc;margin:0;padding:16px;">
-  <div style="max-width:900px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+  <div style="max-width:960px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
     <div style="background:${bannerColor};color:#ffffff;padding:16px 20px;">
-      <h2 style="margin:0;font-size:18px;">Báo cáo kiểm tra tự động Lịch Trực — ${escapeHtml(summary.dateVn)}</h2>
+      <h2 style="margin:0;font-size:18px;">Báo cáo kiểm tra chuyên sâu Lịch Trực — ${escapeHtml(summary.dateVn)}</h2>
       <p style="margin:6px 0 0 0;font-size:13px;opacity:0.95;">${bannerTitle}</p>
     </div>
     <div style="padding:18px 20px;">
@@ -568,7 +898,7 @@ function buildHtmlReport(summary) {
 
 function buildTextReport(summary) {
   const lines = [
-    `BAO CAO KIEM TRA TU DONG LICH TRUC (${summary.startedAtVn})`,
+    `BAO CAO KIEM TRA CHUYEN SAU LICH TRUC (${summary.startedAtVn})`,
     `URL: ${summary.baseUrl}`,
     `Tong hop: ${summary.counts.pass}/${summary.counts.total} OK | ${summary.counts.warn} Canh bao | ${summary.counts.fail} Loi`,
     summary.githubRunUrl ? `GitHub Run: ${summary.githubRunUrl}` : '',
@@ -587,7 +917,7 @@ function buildTextReport(summary) {
 async function sendEmailReport(summary, html, text) {
   const prefix =
     summary.overall === 'PASS' ? '[OK]' : summary.overall === 'WARN' ? '[CẢNH BÁO]' : '[LỖI]';
-  const subject = `${prefix} Kiểm tra Lịch Trực (${summary.dateVn}) - ${summary.counts.pass}/${summary.counts.total} OK, ${summary.counts.fail} lỗi`;
+  const subject = `${prefix} Kiểm tra chuyên sâu Lịch Trực (${summary.dateVn}) - ${summary.counts.pass}/${summary.counts.total} OK, ${summary.counts.fail} lỗi`;
 
   if (CONFIG.dryRun) {
     console.log(`[DRY_RUN] Bỏ qua gửi email. Subject dự kiến: ${subject}`);
@@ -634,7 +964,7 @@ async function main() {
   const startedAt = new Date();
   fs.mkdirSync(ARTIFACTS_DIR, { recursive: true });
 
-  console.log(`Bắt đầu kiểm tra: ${CONFIG.baseUrl} lúc ${formatVnDateTime(startedAt)}`);
+  console.log(`Bắt đầu kiểm tra chuyên sâu: ${CONFIG.baseUrl} lúc ${formatVnDateTime(startedAt)}`);
   const apiResult = await checkSupabaseApi(CONFIG.supabaseUrl);
 
   const browser = await chromium.launch({
@@ -643,11 +973,11 @@ async function main() {
       ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH }
       : {}),
   });
+
   let pageResults = [];
   let userInfo = null;
   try {
-    const collectorRef = { current: null };
-    const publicResults = await checkPublicAndAuthGuard(browser, collectorRef);
+    const publicResults = await checkPublicAndResponsive(browser);
     const authOutcome = await checkAuthenticatedFlows(browser);
     pageResults = [...publicResults, ...authOutcome.results];
     userInfo = authOutcome.userInfo;
