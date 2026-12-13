@@ -31,9 +31,5 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           MAIL_TO: ${{ secrets.MAIL_TO || 'tranquochuy.c@gmail.com' }}
         run: node check.mjs
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: health-check-report
-          path: monitor/artifacts/
-          retention-days: 14
+      # Không tải ảnh chụp màn hình lên GitHub: repo công khai, ảnh sau đăng nhập có thể chứa thông tin nhân viên.
+      # Kết quả kiểm tra vẫn được gửi qua email.

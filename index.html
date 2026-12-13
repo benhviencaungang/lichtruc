@@ -2712,7 +2712,7 @@
             if (!payloadData || (Array.isArray(payloadData) && payloadData.length === 0 && actionName !== 'sync_CauHinhPhep')) {
                 console.error("CẢNH BÁO: Dữ liệu tải lên rỗng. Chặn thao tác lưu để bảo vệ Database!");
                 showToast("Lỗi hệ thống: Dữ liệu rỗng, đã chặn thao tác lưu để bảo vệ dữ liệu.", "error");
-                return;
+                return false;
             }
 
             // BẬT KHOÁ ĐỒNG BỘ NGẦM
@@ -2778,7 +2778,7 @@
                 if (tableName === 'CauHinhPhep') {
                     const { error } = await _supabase.from(tableName).upsert({ id: 'config_14ngay', data: processedData });
                     if (error) throw error;
-                    return;
+                    return true;
                 }
 
                 // Đẩy dữ liệu đã được làm sạch lên Supabase
@@ -2795,10 +2795,15 @@
                 }
 
                 // 🚨 ĐÃ LOẠI BỎ HOÀN TOÀN ĐOẠN XÓA RÁC Ở ĐÂY ĐỂ ĐẢM BẢO AN TOÀN TUYỆT ĐỐI!
+                return true;
 
             } catch (e) {
                 console.error("Lỗi đồng bộ Supabase:", e);
-                showToast("Lỗi mạng: Không thể lưu lên máy chủ. Vui lòng kiểm tra lại kết nối!", "error");
+                const biTuChoi = e && (e.code === '42501' || e.status === 401 || e.status === 403);
+                showToast(biTuChoi
+                    ? "Máy chủ từ chối lưu: tài khoản của bạn chưa có quyền ghi dữ liệu này. Vui lòng báo CNTT."
+                    : "Lỗi mạng: Không thể lưu lên máy chủ. Vui lòng kiểm tra lại kết nối!", "error");
+                return false;
             } finally {
                 // TẮT KHÓA ĐỒNG BỘ NGẦM
                 setTimeout(() => { isPushingData = false; }, 3000);
@@ -4341,8 +4346,15 @@
                 NgayNghi: ngayNghiVal
             };
 
+            if (formMode === 'add' && MOCK_DB.users.some(u => String(u.MaNV) === String(maNV))) {
+                return showToast("Mã NV đã tồn tại trong hệ thống! Vui lòng thử lại.", "error");
+            }
+
+            // LƯU LÊN MÁY CHỦ TRƯỚC: lỗi thì báo và giữ form mở, không báo "thành công" giả
+            const okNV = await syncWithGAS('sync_NhanVien', [newUser]);
+            if (!okNV) return;
+
             if (formMode === 'add') {
-                if (MOCK_DB.users.some(u => String(u.MaNV) === String(maNV))) return showToast("Mã NV đã tồn tại trong hệ thống! Vui lòng thử lại.", "error");
                 MOCK_DB.users.push(newUser);
                 await logActivity("Thêm nhân sự", `Mã: ${maNV}`);
                 showToast("Thêm nhân viên thành công.");
@@ -4356,7 +4368,6 @@
             }
             closeUserModal();
             renderAdminUsersTable();
-            await syncWithGAS('sync_NhanVien', [newUser]);
 
             // --- CẤP / CẬP NHẬT TÀI KHOẢN ĐĂNG NHẬP ---
             if (usernameInput) {
@@ -4855,19 +4866,21 @@
             const localShiftIds = localShifts.map(s => s.MaChiTiet);
             const idsToDelete = currentDbShifts.map(s => s.MaChiTiet).filter(id => !localShiftIds.includes(id));
 
-            // 2. Thực hiện lệnh xóa vật lý trên Supabase
-            if (idsToDelete.length > 0) {
-                await _supabase.from('ChiTietLichTruc').delete().in('MaChiTiet', idsToDelete);
+            // 2. LƯU CÁC CA MỚI LÊN MÁY CHỦ TRƯỚC (lỗi thì dừng, giữ nguyên bản nháp để lưu lại)
+            if (localShifts.length > 0) {
+                const okLuu = await syncWithGAS('sync_ChiTietLichTruc', localShifts);
+                if (!okLuu) return;
             }
 
-            // 3. Sau khi tìm xong mới Cập nhật MOCK_DB
+            // 3. Lưu được rồi mới xóa các ca đã bỏ trên máy chủ
+            if (idsToDelete.length > 0) {
+                const { error: errXoa } = await _supabase.from('ChiTietLichTruc').delete().in('MaChiTiet', idsToDelete);
+                if (errXoa) { console.error(errXoa); return showToast("Đã lưu ca mới nhưng chưa xóa được ca cũ. Vui lòng bấm Lưu lại.", "error"); }
+            }
+
+            // 4. Cập nhật bộ nhớ trang sau khi máy chủ đã nhận
             MOCK_DB.shifts = MOCK_DB.shifts.filter(s => !(s.MaKhoa === currentUser.ActiveKhoa && weekDates.includes(s.NgayTruc)));
             MOCK_DB.shifts.push(...localShifts);
-
-            // 4. CHỈ ĐẨY LOCAL SHIFTS LÊN SUPABASE (Tối ưu tốc độ cực nhanh, thay vì đẩy toàn bộ DB)
-            if (localShifts.length > 0) {
-                await syncWithGAS('sync_ChiTietLichTruc', localShifts);
-            }
 
             await logActivity("Lưu nháp lịch");
             showToast("Đã lưu nháp an toàn.", "success");
@@ -4887,34 +4900,32 @@
                 const localShiftIds = localShifts.map(s => s.MaChiTiet);
                 const idsToDelete = currentDbShifts.map(s => s.MaChiTiet).filter(id => !localShiftIds.includes(id));
 
-                // 2. Cập nhật phiếu
-                let phieu = MOCK_DB.phieu.find(p => p.MaKhoa === currentUser.ActiveKhoa && p.TuanTruc === tuan);
-                let newPhieu;
-                if (phieu) {
-                    phieu.TrangThai = "Chờ duyệt"; phieu.GhiChu = ""; newPhieu = phieu;
-                } else {
-                    newPhieu = { MaPhieu: `P_${currentUser.ActiveKhoa}_${tuan}`, MaKhoa: currentUser.ActiveKhoa, TuanTruc: tuan, TrangThai: "Chờ duyệt", NguoiDuyet: "", NgayDuyet: "", GhiChu: "" };
-                    MOCK_DB.phieu.push(newPhieu);
-                }
+                // 2. Chuẩn bị phiếu (chưa sửa bộ nhớ trang cho tới khi máy chủ nhận)
+                const phieu = MOCK_DB.phieu.find(p => p.MaKhoa === currentUser.ActiveKhoa && p.TuanTruc === tuan);
+                const newPhieu = phieu
+                    ? { ...phieu, TrangThai: "Chờ duyệt", GhiChu: "" }
+                    : { MaPhieu: `P_${currentUser.ActiveKhoa}_${tuan}`, MaKhoa: currentUser.ActiveKhoa, TuanTruc: tuan, TrangThai: "Chờ duyệt", NguoiDuyet: "", NgayDuyet: "", GhiChu: "" };
 
-                // 3. Cập nhật MOCK_DB
+                // 3. LƯU LÊN MÁY CHỦ VÀ CHỜ KẾT QUẢ (trước đây chạy ngầm nên lỗi thì lịch bị mất mà không ai biết)
+                if (localShifts.length > 0) {
+                    const okCa = await syncWithGAS('sync_ChiTietLichTruc', localShifts);
+                    if (!okCa) return showToast("CHƯA GỬI ĐƯỢC LỊCH: máy chủ chưa lưu được ca trực. Lịch vẫn còn trên màn hình, vui lòng thử lại hoặc báo CNTT.", "error");
+                }
+                if (idsToDelete.length > 0) {
+                    const { error: errXoa } = await _supabase.from('ChiTietLichTruc').delete().in('MaChiTiet', idsToDelete);
+                    if (errXoa) { console.error(errXoa); return showToast("CHƯA GỬI ĐƯỢC LỊCH: không xóa được các ca cũ đã bỏ. Vui lòng thử lại.", "error"); }
+                }
+                const okPhieu = await syncWithGAS('sync_PhieuLichTruc', [newPhieu]);
+                if (!okPhieu) return showToast("CHƯA GỬI ĐƯỢC LỊCH: ca trực đã lưu nhưng phiếu gửi duyệt chưa lưu được. Vui lòng bấm Gửi lại.", "error");
+
+                // 4. Máy chủ đã nhận: cập nhật bộ nhớ trang và giao diện
+                if (phieu) Object.assign(phieu, newPhieu); else MOCK_DB.phieu.push(newPhieu);
                 MOCK_DB.shifts = MOCK_DB.shifts.filter(s => !(s.MaKhoa === currentUser.ActiveKhoa && weekDates.includes(s.NgayTruc)));
                 MOCK_DB.shifts.push(...localShifts);
 
-                // 4. CẬP NHẬT GIAO DIỆN NGAY CHO NGƯỜI DÙNG (Không bắt chờ)
                 showToast("Đã Gửi Lịch lên KHTH Phê Duyệt!", "success");
                 clearUnsaved();
                 checkWeeklyStatus();
-
-                // 5. XỬ LÝ LƯU LÊN SUPABASE CHẠY NGẦM Ở BACKGROUND
-                if (idsToDelete.length > 0) {
-                    _supabase.from('ChiTietLichTruc').delete().in('MaChiTiet', idsToDelete).then(); // Chạy ngầm, không await
-                }
-                syncWithGAS('sync_PhieuLichTruc', [newPhieu]); // Chạy ngầm
-
-                if (localShifts.length > 0) {
-                    syncWithGAS('sync_ChiTietLichTruc', localShifts); // Chạy ngầm
-                }
 
                 logActivity("Nộp lịch", `Tuần: ${tuan}`);
             });
