@@ -1,0 +1,39 @@
+name: Daily Website Health Check
+
+on:
+  schedule:
+    - cron: '0 23 * * *'
+  workflow_dispatch:
+
+jobs:
+  health-check:
+    name: Kiểm tra trang web & gửi báo cáo Email
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - working-directory: monitor
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - working-directory: monitor
+        env:
+          BASE_URL: ${{ vars.TEST_BASE_URL || 'https://benhviencaungang.github.io/lichtruc/' }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://api.benhviencaungang.com' }}
+          TEST_USERNAME: ${{ secrets.TEST_USERNAME }}
+          TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST || 'smtp.gmail.com' }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT || '465' }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.MAIL_TO || 'tranquochuy.c@gmail.com' }}
+        run: node check.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: health-check-report
+          path: monitor/artifacts/
+          retention-days: 14
