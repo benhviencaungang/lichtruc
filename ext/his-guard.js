@@ -10,7 +10,7 @@
   const CFG = {
     VERSION: '3.7.0',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
-    SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyAgCiAgICAicm9sZSI6ICJhbm9uIiwKICAgICJpc3MiOiAic3VwYWJhc2UtZGVtbyIsCiAgICAiaWF0IjogMTY0MTc2OTIwMCwKICAgICJleHAiOiAxNzk5NTM1NjAwCn0.dc_X5iR_VP_qT0zsiyj_I_OZ2T9FtRU2BBNWN8Bu4GE',
+    SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
     GIO_GIAO_CA: 7,              // Trước 7h sáng tính là ca trực ngày hôm trước
     DUNG_GIO_RA_KHOA: true,      // Lấy giờ theo ô "Ra khoa lúc" (trống thì lấy giờ hiện tại)
