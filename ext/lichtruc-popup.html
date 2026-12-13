@@ -98,11 +98,57 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 let user = null, khoaAll = [], cur = new Date();
 cur = new Date(cur.getFullYear(), cur.getMonth(), 1);
 
-// ===== Lấy dữ liệu trực tiếp từ Supabase =====
+// ===== Dữ liệu từ Supabase =====
+// Đăng nhập: Supabase Auth. Lịch trực: các hàm dữ liệu tối thiểu guard_* (không đọc thẳng bảng).
 const SUPABASE_URL = 'https://api.benhviencaungang.com';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w';
-const HEADERS = { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY };
-const inList = arr => encodeURIComponent('(' + arr.map(v => `"${String(v).replace(/"/g, '')}"`).join(',') + ')');
+const AUTH_EMAIL_DOMAIN = 'benhviencaungang.local';
+const hdr = token => ({ apikey: SUPABASE_KEY, Authorization: 'Bearer ' + (token || SUPABASE_KEY), 'Content-Type': 'application/json' });
+async function readErr(res) {
+  let j = {}; try { j = await res.json(); } catch (e) {}
+  return j.message || j.error_description || j.msg || ('Máy chủ trả lỗi ' + res.status);
+}
+// Gọi hàm (RPC). paging=true để lấy từng trang 1000 dòng
+async function rpc(fn, args, token, off) {
+  const q = off === undefined ? '' : `?limit=1000&offset=${off}`;
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}${q}`, { method: 'POST', headers: hdr(token), body: JSON.stringify(args || {}) });
+  if (!res.ok) throw new Error(await readErr(res));
+  const t = await res.text();
+  return t ? JSON.parse(t) : null;
+}
+async function rpcAll(fn, args) {
+  const out = [];
+  for (let off = 0; ; off += 1000) {
+    const rows = await rpc(fn, args, null, off);
+    out.push(...rows);
+    if (rows.length < 1000) break;
+  }
+  return out;
+}
+async function authToken(grant, body) {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=${grant}`, { method: 'POST', headers: hdr(), body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(await readErr(res));
+  return res.json();
+}
+// Lấy hồ sơ + khoa của người vừa đăng nhập (đọc bằng token của chính họ)
+async function loadProfile(tok) {
+  const h = { headers: hdr(tok.access_token) };
+  const uid = tok.user.id;
+  const [p, k] = await Promise.all([
+    fetch(`${SUPABASE_URL}/rest/v1/profiles?select=ma_nv,ho_ten,role,ngay_nghi,must_change&id=eq.${uid}`, h).then(r => r.json()),
+    fetch(`${SUPABASE_URL}/rest/v1/profile_khoa?select=ma_khoa&profile_id=eq.${uid}`, h).then(r => r.json())
+  ]);
+  if (!Array.isArray(p) || !p.length) throw new Error('Tài khoản chưa được cấp quyền. Liên hệ KHTH.');
+  const pr = p[0];
+  if (pr.ngay_nghi) throw new Error('Tài khoản đã nghỉ việc!');
+  if (pr.must_change) throw new Error('Bạn đang dùng mật khẩu mặc định. Hãy đăng nhập trang Lịch trực chính để đổi mật khẩu trước.');
+  return {
+    MaNV: pr.ma_nv, HoTen: pr.ho_ten, Role: pr.role,
+    KhoaList: (Array.isArray(k) ? k : []).map(x => String(x.ma_khoa).trim()).filter(Boolean),
+    refresh_token: tok.refresh_token
+  };
+}
+const fmtLock = ts => { try { return new Date(ts).toLocaleString('vi-VN'); } catch (e) { return ''; } };
 function normalizeDate(val) {
   if (!val) return '';
   if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val)) return val;
@@ -115,45 +161,51 @@ function isDutyShift(s) {
   return !(pc === 'ngày' || pc === 'ngay' || tc.includes('chào cờ') || tc.includes('chao co') ||
     tc.includes('đóng dấu') || tc.includes('dong dau') || tc.includes('hành chính') || tc.includes('hc'));
 }
-async function rest(path) {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: HEADERS });
-  if (!res.ok) { let m = ''; try { m = (await res.json()).message || ''; } catch (e) {} throw new Error('Máy chủ trả lỗi ' + res.status + (m ? ': ' + m : '')); }
-  return res.json();
-}
-async function restAll(path) {
-  const out = [];
-  for (let off = 0; ; off += 1000) {
-    const rows = await rest(`${path}&limit=1000&offset=${off}`);
-    out.push(...rows);
-    if (rows.length < 1000) break;
-  }
-  return out;
-}
 const nameCache = new Map();
 const api = {
   async login({ username, password }) {
-    const rows = await rest(`NhanVien?select=MaNV,HoTen,Username,Role,MaKhoa&Username=ilike.${encodeURIComponent(String(username).trim())}` +
-      `&Password=eq.${encodeURIComponent(String(password).trim())}&limit=1`);
-    if (!rows.length) throw new Error('Sai tài khoản hoặc mật khẩu!');
-    const u = rows[0];
-    u.KhoaList = u.MaKhoa ? String(u.MaKhoa).split(',').map(s => s.trim()).filter(Boolean) : [];
+    const uname = String(username).toLowerCase().trim();
+    try {
+      const chk = await rpc('login_check', { p_username: uname });
+      if (chk && chk.locked) throw new Error('LOCK:' + fmtLock(chk.locked_until));
+    } catch (e) {
+      if (String(e.message).startsWith('LOCK:')) throw new Error('Tài khoản đang bị khóa đến ' + e.message.slice(5) + '. Liên hệ CNTT để mở khóa.');
+    }
+    let tok;
+    try {
+      tok = await authToken('password', { email: uname + '@' + AUTH_EMAIL_DOMAIN, password: String(password) });
+    } catch (e) {
+      let msg = 'Sai tài khoản hoặc mật khẩu!';
+      try {
+        const f = await rpc('login_fail', { p_username: uname });
+        if (f && f.locked) msg = 'Sai quá 5 lần. Tài khoản đã bị khóa 24 giờ. Liên hệ CNTT để mở khóa.';
+        else if (f && typeof f.remaining === 'number') msg += ' Còn ' + f.remaining + ' lần.';
+      } catch (e2) {}
+      throw new Error(msg);
+    }
+    const u = await loadProfile(tok);
+    try { await rpc('login_reset', {}, tok.access_token); } catch (e) {}
     return u;
   },
+  // Kiểm tra lại phiên đã lưu (tài khoản bị xóa/nghỉ việc/đổi mật khẩu -> phải đăng nhập lại)
+  async resume({ refresh_token }) {
+    const tok = await authToken('refresh_token', { refresh_token });
+    return loadProfile(tok);
+  },
   async khoaList() {
-    const rows = await rest('KhoaPhong?select=MaKhoa,TenKhoa&order=TenKhoa.asc');
-    return rows.map(k => ({ MaKhoa: String(k.MaKhoa).trim(), TenKhoa: k.TenKhoa }));
+    const rows = await rpcAll('guard_khoa');
+    return rows.map(k => ({ MaKhoa: String(k.MaKhoa).trim(), TenKhoa: k.TenKhoa }))
+      .sort((a, b) => String(a.TenKhoa).localeCompare(String(b.TenKhoa), 'vi'));
   },
   async schedule({ maKhoa, year, month }) {
     const from = `${year}-${pad(month)}-01`;
     const to = month === 12 ? `${year + 1}-01-01` : `${year}-${pad(month + 1)}-01`;
     const khoa = [...new Set([BGD, maKhoa].filter(Boolean))];
-    const rows = await restAll(`ChiTietLichTruc?select=*&MaKhoa=in.${inList(khoa)}` +
-      `&NgayTruc=gte.${from}&NgayTruc=lt.${to}&order=NgayTruc.asc`);
+    const rows = await rpcAll('guard_lichtruc', { p_from: from, p_to: to, p_khoa: khoa });
     const list = rows.map(r => ({ ...r, MaNV: String(r.MaNV).trim(), MaKhoa: String(r.MaKhoa).trim(),
       ChucDanh: String(r.ChucDanh || '').trim(), NgayTruc: normalizeDate(r.NgayTruc) })).filter(isDutyShift);
-    const need = [...new Set(list.map(s => s.MaNV))].filter(id => !nameCache.has(id));
-    for (let i = 0; i < need.length; i += 100) {
-      const nv = await rest(`NhanVien?select=MaNV,HoTen&MaNV=in.${inList(need.slice(i, i + 100))}`);
+    if (!nameCache.size || list.some(s => !nameCache.has(s.MaNV))) {
+      const nv = await rpcAll('guard_nhanvien');
       nv.forEach(n => nameCache.set(String(n.MaNV).trim(), String(n.HoTen || '').trim()));
     }
     list.forEach(s => { s.HoTen = nameCache.get(s.MaNV) || s.MaNV; });
@@ -271,8 +323,13 @@ async function render() {
 
 // ---------- Khởi động ----------
 (async () => {
-  user = await store.get('ltUser');
-  if (user) showMain(); else showLogin();
+  const saved = await store.get('ltUser');
+  if (!saved || !saved.refresh_token) { await store.del('ltUser'); showLogin(); return; }
+  const r = await send({ type: 'resume', refresh_token: saved.refresh_token });
+  if (!r.ok) { await store.del('ltUser'); showLogin(); return; }
+  user = r.data;
+  await store.set('ltUser', user);
+  showMain();
 })();
 
 </script>

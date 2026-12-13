@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.7.0',
+    VERSION: '3.8.0',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -66,7 +66,8 @@
   }
 
   // ---------- Dữ liệu từ Supabase (có cache) ----------
-  const HEADERS = { apikey: CFG.SUPABASE_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_KEY };
+  // Đọc qua các hàm dữ liệu tối thiểu (guard_*) — không đọc thẳng bảng (đã bật RLS)
+  const HEADERS = { apikey: CFG.SUPABASE_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_KEY, 'Content-Type': 'application/json' };
   const cache = new Map();
   async function cached(key, ttl, fn) {
     const c = cache.get(key);
@@ -75,18 +76,19 @@
     cache.set(key, { t: Date.now(), v });
     return v;
   }
-  async function rest(path) {
-    const res = await fetch(`${CFG.SUPABASE_URL}/rest/v1/${path}`, { headers: HEADERS });
+  async function rpc(fn, args, off) {
+    const res = await fetch(`${CFG.SUPABASE_URL}/rest/v1/rpc/${fn}?limit=1000&offset=${off || 0}`,
+      { method: 'POST', headers: HEADERS, body: JSON.stringify(args || {}) });
     if (!res.ok) {
       let m = ''; try { m = (await res.json()).message || ''; } catch (e) { }
       throw new Error('Máy chủ trả lỗi ' + res.status + (m ? ': ' + m : ''));
     }
     return res.json();
   }
-  async function restAll(path) {
+  async function rpcAll(fn, args) {
     const out = [];
     for (let off = 0; ; off += 1000) {
-      const rows = await rest(`${path}&limit=1000&offset=${off}`);
+      const rows = await rpc(fn, args, off);
       out.push(...rows);
       if (rows.length < 1000) break;
     }
@@ -94,17 +96,17 @@
   }
   // Toàn bộ nhân viên (tên + khoa), cache 30 phút
   const getNV = () => cached('nv', 1800000, async () => {
-    const rows = await restAll('NhanVien?select=MaNV,HoTen,MaKhoa&order=MaNV.asc');
+    const rows = await rpcAll('guard_nhanvien');
     return rows.map(r => ({
       MaNV: String(r.MaNV).trim(), HoTen: String(r.HoTen || '').trim(),
       KhoaList: String(r.MaKhoa || '').split(',').map(s => s.trim()).filter(Boolean)
     }));
   });
-  const getKhoa = () => cached('khoa', 1800000, () => rest('KhoaPhong?select=MaKhoa,TenKhoa'));
+  const getKhoa = () => cached('khoa', 1800000, () => rpcAll('guard_khoa'));
   // Lịch trực (chỉ ca trực) của 1 khoa trong khoảng [from, toExcl)
   const getShifts = (maKhoa, from, toExcl) => cached(`ca_${maKhoa}_${from}_${toExcl}`, 180000, async () => {
     const [rows, nv] = await Promise.all([
-      restAll(`ChiTietLichTruc?select=*&MaKhoa=eq.${encodeURIComponent(maKhoa)}&NgayTruc=gte.${from}&NgayTruc=lt.${toExcl}&order=MaNV.asc`),
+      rpcAll('guard_lichtruc', { p_from: from, p_to: toExcl, p_khoa: [maKhoa] }),
       getNV()
     ]);
     const names = new Map(nv.map(n => [n.MaNV, n.HoTen]));
@@ -115,7 +117,7 @@
   // Toàn viện: ai trực hôm qua mà hôm nay không trực → RA TRỰC hôm nay. Trả về Set MaNV
   const getRaTrucToanVien = today => cached('ratruc_' + today, 180000, async () => {
     const yest = addDays(today, -1);
-    const rows = await restAll(`ChiTietLichTruc?select=*&NgayTruc=gte.${yest}&NgayTruc=lt.${addDays(today, 1)}&order=MaNV.asc`);
+    const rows = await rpcAll('guard_lichtruc', { p_from: yest, p_to: addDays(today, 1) });
     const y = new Set(), t = new Set();
     rows.map(r => ({ ...r, MaNV: String(r.MaNV).trim(), NgayTruc: normalizeDate(r.NgayTruc) })).filter(isDutyShift)
       .forEach(r => { if (r.NgayTruc === yest) y.add(r.MaNV); else if (r.NgayTruc === today) t.add(r.MaNV); });
@@ -539,8 +541,7 @@
         if (same.length) cands = same;
       }
       const ids = cands.map(n => n.MaNV);
-      const inList = arr => encodeURIComponent('(' + arr.map(v => `"${String(v).replace(/"/g, '')}"`).join(',') + ')');
-      const rows = await restAll(`ChiTietLichTruc?select=*&MaNV=in.${inList(ids)}&NgayTruc=gte.${yest}&NgayTruc=lt.${addDays(today, 1)}&order=NgayTruc.asc`);
+      const rows = await rpcAll('guard_lichtruc', { p_from: yest, p_to: addDays(today, 1), p_manv: ids });
       const shifts = rows.map(r => ({ ...r, NgayTruc: normalizeDate(r.NgayTruc) })).filter(isDutyShift);
       const yShift = shifts.find(x => x.NgayTruc === yest);
       const onToday = shifts.some(x => x.NgayTruc === today);
