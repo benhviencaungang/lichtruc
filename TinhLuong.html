@@ -15,60 +15,149 @@
         tailwind.config = { theme: { extend: { colors: { medical: { 50: '#f0fdfa', 100: '#ccfbf1', 200: '#99f6e4', 500: '#14b8a6', 600: '#0d9488', 700: '#0f766e', 900: '#134e4a' } } } } };
     </script>
     <style>
-        ::-webkit-scrollbar { width: 8px; height: 8px; }
-        ::-webkit-scrollbar-track { background: #f1f1f1; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-        .fade-in { animation: fadeIn .3s ease-in-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-        .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-        #luong-table th { position: sticky; top: 0; z-index: 5; }
-        #luong-table td, #luong-table th { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; }
-        .adj-in { width: 100px; text-align: right; padding: 2px 6px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; }
-        .modal-container { max-height: 92vh !important; display: flex; flex-direction: column; }
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        .fade-in {
+            animation: fadeIn .3s ease-in-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        .num {
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        #luong-table th {
+            position: sticky;
+            top: 0;
+            z-index: 5;
+        }
+
+        #luong-table td,
+        #luong-table th {
+            padding: 6px 8px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .adj-in {
+            width: 100px;
+            text-align: right;
+            padding: 2px 6px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 12px;
+        }
+
+        .modal-container {
+            max-height: 92vh !important;
+            display: flex;
+            flex-direction: column;
+        }
+
         @media print {
-            @page { size: A4 portrait; margin: 12mm; }
-            body * { visibility: hidden !important; }
-            #print-area, #print-area * { visibility: visible !important; }
-            #print-area { position: absolute; left: 0; top: 0; width: 100%; }
-            .phieu { page-break-inside: avoid; break-inside: avoid; margin-bottom: 10mm; }
-            .no-print { display: none !important; }
+            @page {
+                size: A4 portrait;
+                margin: 12mm;
+            }
+
+            body * {
+                visibility: hidden !important;
+            }
+
+            #print-area,
+            #print-area * {
+                visibility: visible !important;
+            }
+
+            #print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+            }
+
+            .phieu {
+                page-break-inside: avoid;
+                break-inside: avoid;
+                margin-bottom: 10mm;
+            }
+
+            .no-print {
+                display: none !important;
+            }
         }
     </style>
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
-    <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col space-y-2 pointer-events-none no-print"></div>
-    <div id="global-loading" class="hidden fixed inset-0 bg-slate-900/70 z-[9999] flex flex-col items-center justify-center no-print">
+    <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col space-y-2 pointer-events-none no-print">
+    </div>
+    <div id="global-loading"
+        class="hidden fixed inset-0 bg-slate-900/70 z-[9999] flex flex-col items-center justify-center no-print">
         <i data-lucide="loader-2" class="w-12 h-12 text-medical-500 animate-spin mb-4"></i>
         <p class="text-white font-bold text-lg" id="loading-text">Đang xử lý...</p>
     </div>
-    <div id="custom-confirm-modal" class="hidden fixed inset-0 bg-slate-900/50 z-[100] flex items-center justify-center no-print">
+    <div id="custom-confirm-modal"
+        class="hidden fixed inset-0 bg-slate-900/50 z-[100] flex items-center justify-center no-print">
         <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden mx-4">
             <div class="bg-slate-50 px-6 py-4 border-b font-bold text-slate-800" id="confirm-modal-title">Xác nhận</div>
             <div class="p-6">
                 <p class="text-sm text-slate-600 mb-6 whitespace-pre-line leading-relaxed" id="confirm-modal-desc"></p>
                 <div class="flex justify-end space-x-3">
-                    <button onclick="closeConfirmModal()" class="px-4 py-2 text-sm bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg">Hủy</button>
-                    <button onclick="executeConfirmAction()" class="px-4 py-2 text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow">Đồng ý</button>
+                    <button onclick="closeConfirmModal()"
+                        class="px-4 py-2 text-sm bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg">Hủy</button>
+                    <button onclick="executeConfirmAction()"
+                        class="px-4 py-2 text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow">Đồng
+                        ý</button>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- THANH TRÊN -->
-    <header class="bg-white border-b border-slate-200 px-4 py-3 flex justify-between items-center shadow-sm sticky top-0 z-40 no-print">
+    <header
+        class="bg-white border-b border-slate-200 px-4 py-3 flex justify-between items-center shadow-sm sticky top-0 z-40 no-print">
         <div class="flex items-center gap-3 min-w-0">
-            <a href="index.html" class="p-2 text-slate-500 hover:text-medical-600 hover:bg-slate-100 rounded-lg flex items-center text-sm shrink-0" title="Về trang chính">
-                <i data-lucide="arrow-left" class="w-4 h-4 md:mr-1"></i><span class="hidden md:inline">Trang chính</span>
+            <a href="index.html"
+                class="p-2 text-slate-500 hover:text-medical-600 hover:bg-slate-100 rounded-lg flex items-center text-sm shrink-0"
+                title="Về trang chính">
+                <i data-lucide="arrow-left" class="w-4 h-4 md:mr-1"></i><span class="hidden md:inline">Trang
+                    chính</span>
             </a>
-            <img src="logo.ico" alt="Logo BV" class="w-9 h-9 object-contain shrink-0" onerror="this.style.display='none'">
+            <img src="logo.ico" alt="Logo BV" class="w-9 h-9 object-contain shrink-0"
+                onerror="this.style.display='none'">
             <div class="min-w-0">
                 <h1 class="font-bold text-slate-800 leading-tight truncate">Tính lương theo chấm công</h1>
                 <p class="text-[10px] text-slate-500 uppercase tracking-wider">BVĐKKV Cầu Ngang</p>
             </div>
         </div>
         <div class="flex items-center gap-3 shrink-0">
-            <a href="chamcong.html" class="p-2 text-slate-500 hover:text-medical-600 hover:bg-slate-100 rounded-full" title="Mở Bảng chấm công"><i data-lucide="calendar-days" class="w-4 h-4"></i></a>
+            <a href="chamcong.html" class="p-2 text-slate-500 hover:text-medical-600 hover:bg-slate-100 rounded-full"
+                title="Mở Bảng chấm công"><i data-lucide="calendar-days" class="w-4 h-4"></i></a>
             <div class="hidden md:block text-right border-l pl-3 border-slate-300">
                 <p class="text-sm font-semibold text-slate-800" id="user-fullname"></p>
                 <p class="text-xs text-slate-500" id="user-role"></p>
@@ -78,23 +167,45 @@
 
     <main class="flex-1 p-4 md:p-6 space-y-4 no-print" id="main">
         <!-- Thanh công cụ -->
-        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div
+            class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
                 <select id="sel-month" class="border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
                 <select id="sel-year" class="border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
-                <select id="sel-khoa" class="border border-slate-300 rounded-lg px-3 py-2 text-sm max-w-[240px]"><option value="">Toàn viện</option></select>
-                <div class="relative"><input id="q" type="text" placeholder="Tìm tên, mã NV..." class="border border-slate-300 rounded-lg pl-8 pr-3 py-2 text-sm w-48"><i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5"></i></div>
-                <button onclick="loadMonth()" class="px-4 py-2 bg-medical-600 text-white rounded-lg text-sm hover:bg-medical-700 shadow flex items-center"><i data-lucide="calculator" class="w-4 h-4 mr-2"></i>Tính lương</button>
-                <span id="badge-status" class="px-2 py-1 rounded text-xs font-bold bg-slate-200 text-slate-600">Chưa tính</span>
+                <select id="sel-khoa" class="border border-slate-300 rounded-lg px-3 py-2 text-sm max-w-[240px]">
+                    <option value="">Toàn viện</option>
+                </select>
+                <div class="relative"><input id="q" type="text" placeholder="Tìm tên, mã NV..."
+                        class="border border-slate-300 rounded-lg pl-8 pr-3 py-2 text-sm w-48"><i data-lucide="search"
+                        class="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5"></i></div>
+                <button onclick="loadMonth()"
+                    class="px-4 py-2 bg-medical-600 text-white rounded-lg text-sm hover:bg-medical-700 shadow flex items-center"><i
+                        data-lucide="calculator" class="w-4 h-4 mr-2"></i>Tính lương</button>
+                <span id="badge-status" class="px-2 py-1 rounded text-xs font-bold bg-slate-200 text-slate-600">Chưa
+                    tính</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <button onclick="openRules()" class="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm hover:bg-slate-50 flex items-center"><i data-lucide="settings-2" class="w-4 h-4 mr-1.5"></i>Quy tắc tính</button>
-                <button id="btn-save" onclick="saveBangLuong('Nháp')" class="px-3 py-2 bg-slate-600 text-white rounded-lg text-sm hover:bg-slate-700 flex items-center"><i data-lucide="save" class="w-4 h-4 mr-1.5"></i>Lưu nháp</button>
-                <button id="btn-lock" onclick="lockBangLuong()" class="px-3 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700 flex items-center"><i data-lucide="lock" class="w-4 h-4 mr-1.5"></i>Chốt lương</button>
-                <button id="btn-unlock" onclick="unlockBangLuong()" class="hidden px-3 py-2 bg-orange-600 text-white rounded-lg text-sm hover:bg-orange-700 flex items-center"><i data-lucide="lock-open" class="w-4 h-4 mr-1.5"></i>Hủy chốt</button>
-                <button onclick="exportTong()" class="px-3 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 flex items-center"><i data-lucide="file-spreadsheet" class="w-4 h-4 mr-1.5"></i>Excel toàn viện</button>
-                <button onclick="exportPhieu()" class="px-3 py-2 bg-green-700 text-white rounded-lg text-sm hover:bg-green-800 flex items-center"><i data-lucide="files" class="w-4 h-4 mr-1.5"></i>Excel phiếu lương</button>
-                <button onclick="printPhieu()" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 flex items-center"><i data-lucide="printer" class="w-4 h-4 mr-1.5"></i>In phiếu lương</button>
+                <button onclick="openRules()"
+                    class="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm hover:bg-slate-50 flex items-center"><i
+                        data-lucide="settings-2" class="w-4 h-4 mr-1.5"></i>Quy tắc tính</button>
+                <button id="btn-save" onclick="saveBangLuong('Nháp')"
+                    class="px-3 py-2 bg-slate-600 text-white rounded-lg text-sm hover:bg-slate-700 flex items-center"><i
+                        data-lucide="save" class="w-4 h-4 mr-1.5"></i>Lưu nháp</button>
+                <button id="btn-lock" onclick="lockBangLuong()"
+                    class="px-3 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700 flex items-center"><i
+                        data-lucide="lock" class="w-4 h-4 mr-1.5"></i>Chốt lương</button>
+                <button id="btn-unlock" onclick="unlockBangLuong()"
+                    class="hidden px-3 py-2 bg-orange-600 text-white rounded-lg text-sm hover:bg-orange-700 flex items-center"><i
+                        data-lucide="lock-open" class="w-4 h-4 mr-1.5"></i>Hủy chốt</button>
+                <button onclick="exportTong()"
+                    class="px-3 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 flex items-center"><i
+                        data-lucide="file-spreadsheet" class="w-4 h-4 mr-1.5"></i>Excel toàn viện</button>
+                <button onclick="exportPhieu()"
+                    class="px-3 py-2 bg-green-700 text-white rounded-lg text-sm hover:bg-green-800 flex items-center"><i
+                        data-lucide="files" class="w-4 h-4 mr-1.5"></i>Excel phiếu lương</button>
+                <button onclick="printPhieu()"
+                    class="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 flex items-center"><i
+                        data-lucide="printer" class="w-4 h-4 mr-1.5"></i>In phiếu lương</button>
             </div>
         </div>
 
@@ -106,33 +217,53 @@
                 <table id="luong-table" class="w-full text-xs">
                     <thead class="bg-slate-100 text-slate-600 uppercase text-[10px]">
                         <tr>
-                            <th class="text-left bg-slate-100">STT</th><th class="text-left bg-slate-100 min-w-[160px]">Họ tên / Chức vụ</th>
-                            <th class="bg-slate-100">HS lương</th><th class="bg-slate-100">PC CV</th>
+                            <th class="text-left bg-slate-100">STT</th>
+                            <th class="text-left bg-slate-100 min-w-[160px]">Họ tên / Chức vụ</th>
+                            <th class="bg-slate-100">HS lương</th>
+                            <th class="bg-slate-100">PC CV</th>
                             <th class="bg-slate-100">Lương + PC<br>theo lương</th>
-                            <th class="bg-slate-100">Công<br>chuẩn</th><th class="bg-slate-100">Công<br>hưởng</th>
-                            <th class="bg-red-50 text-red-700">Nghỉ KL /<br>không LD</th><th class="bg-orange-50 text-orange-700">Ốm / Thai<br>sản (BHXH)</th>
+                            <th class="bg-slate-100">Công<br>chuẩn</th>
+                            <th class="bg-slate-100">Công<br>hưởng</th>
+                            <th class="bg-red-50 text-red-700">Nghỉ KL /<br>không LD</th>
+                            <th class="bg-orange-50 text-orange-700">Ốm / Thai<br>sản (BHXH)</th>
                             <th class="bg-red-50 text-red-700">Tiền trừ<br>ngày nghỉ</th>
-                            <th class="bg-slate-100">Tiền<br>trực</th><th class="bg-slate-100">Tiền<br>ăn</th><th class="bg-slate-100">Truy lĩnh /<br>Thưởng (+)</th>
+                            <th class="bg-slate-100">Tiền<br>trực</th>
+                            <th class="bg-slate-100">Tiền<br>ăn</th>
+                            <th class="bg-slate-100">Truy lĩnh /<br>Thưởng (+)</th>
                             <th class="bg-slate-100">Tổng<br>thu nhập</th>
-                            <th class="bg-slate-100">BHXH,YT,TN<br>(NLĐ)</th><th class="bg-slate-100">Công<br>đoàn</th><th class="bg-slate-100">Khấu trừ<br>khác (−)</th>
-                            <th class="bg-emerald-50 text-emerald-800">Thực lĩnh</th><th class="bg-slate-100 text-left min-w-[160px]">Ghi chú</th>
+                            <th class="bg-slate-100">BHXH,YT,TN<br>(NLĐ)</th>
+                            <th class="bg-slate-100">Công<br>đoàn</th>
+                            <th class="bg-slate-100">Khấu trừ<br>khác (−)</th>
+                            <th class="bg-emerald-50 text-emerald-800">Thực lĩnh</th>
+                            <th class="bg-slate-100 text-left min-w-[160px]">Ghi chú</th>
                         </tr>
                     </thead>
-                    <tbody id="luong-tbody"><tr><td colspan="19" class="p-8 text-center text-slate-400 italic">Chọn tháng rồi bấm "Tính lương".</td></tr></tbody>
+                    <tbody id="luong-tbody">
+                        <tr>
+                            <td colspan="19" class="p-8 text-center text-slate-400 italic">Chọn tháng rồi bấm "Tính
+                                lương".</td>
+                        </tr>
+                    </tbody>
                 </table>
             </div>
         </div>
-        <p class="text-xs text-slate-500">Bấm vào tên nhân viên để xem phiếu lương chi tiết và các ngày bị trừ. Ô "Truy lĩnh" và "Khấu trừ khác" sửa trực tiếp được khi bảng lương chưa chốt.</p>
+        <p class="text-xs text-slate-500">Bấm vào tên nhân viên để xem phiếu lương chi tiết và các ngày bị trừ. Ô "Truy
+            lĩnh" và "Khấu trừ khác" sửa trực tiếp được khi bảng lương chưa chốt.</p>
     </main>
 
     <!-- MODAL PHIẾU LƯƠNG -->
-    <div id="phieu-modal" class="hidden fixed inset-0 bg-slate-900/60 z-[85] flex items-center justify-center p-2 md:p-4 no-print">
+    <div id="phieu-modal"
+        class="hidden fixed inset-0 bg-slate-900/60 z-[85] flex items-center justify-center p-2 md:p-4 no-print">
         <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl modal-container overflow-hidden">
             <div class="px-4 py-3 border-b bg-slate-50 flex justify-between items-center shrink-0">
-                <h3 class="font-bold text-slate-800 flex items-center"><i data-lucide="receipt" class="w-5 h-5 mr-2"></i>Phiếu lương</h3>
+                <h3 class="font-bold text-slate-800 flex items-center"><i data-lucide="receipt"
+                        class="w-5 h-5 mr-2"></i>Phiếu lương</h3>
                 <div class="flex gap-2">
-                    <button onclick="printPhieu(currentPhieu)" class="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg flex items-center"><i data-lucide="printer" class="w-4 h-4 mr-1"></i>In</button>
-                    <button onclick="document.getElementById('phieu-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+                    <button onclick="printPhieu(currentPhieu)"
+                        class="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg flex items-center"><i
+                            data-lucide="printer" class="w-4 h-4 mr-1"></i>In</button>
+                    <button onclick="document.getElementById('phieu-modal').classList.add('hidden')"
+                        class="text-slate-400 hover:text-slate-700 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
                 </div>
             </div>
             <div id="phieu-body" class="overflow-y-auto p-5"></div>
@@ -140,18 +271,25 @@
     </div>
 
     <!-- MODAL QUY TẮC -->
-    <div id="rules-modal" class="hidden fixed inset-0 bg-slate-900/60 z-[85] flex items-center justify-center p-2 md:p-4 no-print">
+    <div id="rules-modal"
+        class="hidden fixed inset-0 bg-slate-900/60 z-[85] flex items-center justify-center p-2 md:p-4 no-print">
         <div class="bg-white rounded-xl shadow-2xl w-full max-w-4xl modal-container overflow-hidden">
             <div class="px-4 py-3 border-b bg-slate-50 flex justify-between items-center shrink-0">
-                <h3 class="font-bold text-slate-800 flex items-center"><i data-lucide="settings-2" class="w-5 h-5 mr-2"></i>Quy tắc tính lương từ chấm công</h3>
-                <button onclick="document.getElementById('rules-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+                <h3 class="font-bold text-slate-800 flex items-center"><i data-lucide="settings-2"
+                        class="w-5 h-5 mr-2"></i>Quy tắc tính lương từ chấm công</h3>
+                <button onclick="document.getElementById('rules-modal').classList.add('hidden')"
+                    class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
             <div id="rules-body" class="overflow-y-auto p-5 flex-1"></div>
             <div class="px-4 py-3 border-t bg-slate-50 flex justify-between items-center shrink-0">
-                <button onclick="resetRules()" class="px-3 py-2 text-sm text-slate-600 hover:underline">Khôi phục mặc định</button>
+                <button onclick="resetRules()" class="px-3 py-2 text-sm text-slate-600 hover:underline">Khôi phục mặc
+                    định</button>
                 <div class="flex gap-2">
-                    <button onclick="document.getElementById('rules-modal').classList.add('hidden')" class="px-4 py-2 text-sm bg-slate-200 rounded-lg">Đóng</button>
-                    <button onclick="saveRules()" class="px-4 py-2 text-sm bg-medical-600 text-white rounded-lg hover:bg-medical-700 shadow flex items-center"><i data-lucide="save" class="w-4 h-4 mr-2"></i>Lưu quy tắc</button>
+                    <button onclick="document.getElementById('rules-modal').classList.add('hidden')"
+                        class="px-4 py-2 text-sm bg-slate-200 rounded-lg">Đóng</button>
+                    <button onclick="saveRules()"
+                        class="px-4 py-2 text-sm bg-medical-600 text-white rounded-lg hover:bg-medical-700 shadow flex items-center"><i
+                            data-lucide="save" class="w-4 h-4 mr-2"></i>Lưu quy tắc</button>
                 </div>
             </div>
         </div>
@@ -160,11 +298,13 @@
     <div id="print-area"></div>
 
     <!-- ===================== FOOTER ===================== -->
-    <footer class="no-print shrink-0 w-full bg-[#37424a] text-slate-300 font-sans text-[11px] border-t-2 border-teal-500">
+    <footer
+        class="no-print shrink-0 w-full bg-[#37424a] text-slate-300 font-sans text-[11px] border-t-2 border-teal-500">
         <div class="w-full px-4 py-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
                 <span class="font-bold text-teal-400 uppercase">BVĐKKV Cầu Ngang</span>
-                <span class="hidden lg:inline">Số 34 Nguyễn Trí Tài, ấp Minh Thuận A, Xã Cầu Ngang, Tỉnh Vĩnh Long</span>
+                <span class="hidden lg:inline">Số 34 Nguyễn Trí Tài, ấp Minh Thuận A, Xã Cầu Ngang, Tỉnh Vĩnh
+                    Long</span>
                 <span class="hidden md:inline">ĐT: 0294 3725209</span>
                 <span class="hidden md:inline">Email: bvdkcaungang@gmail.com</span>
             </div>
@@ -218,9 +358,7 @@
         }
         async function logActivity(action, details = '') {
             if (!currentUser) return;
-            try {
-                await _supabase.from('LichSuThaoTac').insert({ ID: 'LOG_' + Date.now(), ThoiGian: new Date().toLocaleString('vi-VN'), TaiKhoan: currentUser.HoTen, VaiTro: currentUser.Role === 'Admin_KHTH' ? 'Admin' : 'Khoa', HanhDong: action, ChiTiet: details });
-            } catch (e) { }
+            try { await _supabase.rpc('log_add', { p_hanhdong: action, p_chitiet: details }); } catch (e) { }
         }
         function canAccess() {
             if (!currentUser) return false;
@@ -308,7 +446,7 @@
             { id: 'TCHC', rank: 2, ten: 'Phòng Tổ chức - Hành chính', ten_cha: ['tochuchanhchanh', 'tochuchanhchinh'], ten_con: ['taixe', 'baove', 'diennuoc'], ma_cha: ['TOCHUCHANHCHANH', 'TCHC'], ma: ['TCHC', 'TOCHUCHANHCHANH', 'TAIXE', 'BAOVE', 'DN'] },
             { id: 'TCKT', rank: 3, ten: 'Phòng Tài chính - Kế toán', ten_cha: ['taichinhketoan'], ten_con: ['taivu'], ma_cha: ['TAICHINHKETOAN', 'TCKT'], ma: ['TCKT', 'TAICHINHKETOAN', 'TAIVU'] }
         ];
-        const GOP_KHOA = [ { con: ['lienkhoa'], cha: ['khambenh'] } ];
+        const GOP_KHOA = [{ con: ['lienkhoa'], cha: ['khambenh'] }];
         function timPhongCha(n) {
             return DB.khoa.find(k => n.ma_cha.includes(String(k.MaKhoa).toUpperCase()))
                 || DB.khoa.find(k => { const c = gonTen(k.TenKhoa); return c.startsWith('phong') && n.ten_cha.some(kw => c.includes(kw)); });
@@ -504,9 +642,11 @@
             const d = { normWd: 65000, normWe: 84500, normHol: 117000, emWd: 48750, emWe: 63375, emHol: 87750, em24Wd: 97500, em24We: 126750, em24Hol: 175500 };
             if (!raw || !raw.id) return d;
             const g = (a, b, k) => raw[a] ?? raw[b] ?? d[k];
-            return { normWd: g('normwd', 'normWd', 'normWd'), normWe: g('normwe', 'normWe', 'normWe'), normHol: g('normhol', 'normHol', 'normHol'),
+            return {
+                normWd: g('normwd', 'normWd', 'normWd'), normWe: g('normwe', 'normWe', 'normWe'), normHol: g('normhol', 'normHol', 'normHol'),
                 emWd: g('emwd', 'emWd', 'emWd'), emWe: g('emwe', 'emWe', 'emWe'), emHol: g('emhol', 'emHol', 'emHol'),
-                em24Wd: g('em24wd', 'em24Wd', 'em24Wd'), em24We: g('em24we', 'em24We', 'em24We'), em24Hol: g('em24hol', 'em24Hol', 'em24Hol') };
+                em24Wd: g('em24wd', 'em24Wd', 'em24Wd'), em24We: g('em24we', 'em24We', 'em24We'), em24Hol: g('em24hol', 'em24Hol', 'em24Hol')
+            };
         }
         function ngayStr(v) { const d = toDate(v, false); return ymd(d); }
         function tinhTienTruc(m, y, shifts, phieus, giaRaw, ngayLeRaw) {

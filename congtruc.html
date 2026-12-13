@@ -12,6 +12,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Thêm file cấu hình của chúng ta -->
     <script src="supabase-config.js"></script>
+    <script src="auth-shared.js"></script>
 
     <style>
         /* CSS DÀNH RIÊNG CHO BẢN IN A4 */
@@ -545,12 +546,14 @@
 
         </div>
     </div>
-        <!-- ===================== FOOTER ===================== -->
-    <footer class="no-print shrink-0 w-full bg-[#37424a] text-slate-300 font-sans text-[11px] border-t-2 border-teal-500">
+    <!-- ===================== FOOTER ===================== -->
+    <footer
+        class="no-print shrink-0 w-full bg-[#37424a] text-slate-300 font-sans text-[11px] border-t-2 border-teal-500">
         <div class="w-full px-4 py-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
                 <span class="font-bold text-teal-400 uppercase">BVĐKKV Cầu Ngang</span>
-                <span class="hidden lg:inline">Số 34 Nguyễn Trí Tài, ấp Minh Thuận A, Xã Cầu Ngang, Tỉnh Vĩnh Long</span>
+                <span class="hidden lg:inline">Số 34 Nguyễn Trí Tài, ấp Minh Thuận A, Xã Cầu Ngang, Tỉnh Vĩnh
+                    Long</span>
                 <span class="hidden md:inline">ĐT: 0294 3725209</span>
                 <span class="hidden md:inline">Email: bvdkcaungang@gmail.com</span>
             </div>
@@ -726,11 +729,8 @@
             lucide.createIcons();
 
             try {
-                if (MOCK_DB.users.length === 0) {
-                    const { data } = await _supabase.from('NhanVien').select('*');
-                    if (data) MOCK_DB.users = data;
-                }
-                const user = MOCK_DB.users.find(x => String(x.Username).toLowerCase() === u && String(x.Password) === p);
+                const _res = await authLogin(u, p);
+                const user = _res.ok ? _res.user : null;
                 if (user) {
                     if (user.Role !== 'Admin_KHTH' && user.Role !== 'Admin_Khoa') {
                         errorDiv.textContent = "Bạn không có quyền Admin để truy cập chức năng này!";
@@ -1209,10 +1209,10 @@
             const isKHTH = isGlobalAdmin();
             const isTCKT = currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN');
             const isOwner = isStrictKHTH
-                || currentUser.KhoaList.includes(maKhoa) 
+                || currentUser.KhoaList.includes(maKhoa)
                 || (isTCKT && (maKhoa === 'TAICHINHKETOAN' || maKhoa === 'TAIVU'));
 
-           // ==========================================
+            // ==========================================
             // QUẢN LÝ NÚT IN: CHỈ ĐƯỢC IN KHI TCKT "ĐÃ CHỐT"
             // ==========================================
             if (status === 'Đã chốt') {
@@ -1224,7 +1224,7 @@
                 document.body.classList.remove('allow-print'); // Khóa chặt in ấn
                 // Ẩn nút in nếu phiếu chưa chốt (áp dụng triệt để cho tất cả các quyền)
                 btnPrint.disabled = true;
-                btnPrint.classList.add('hidden'); 
+                btnPrint.classList.add('hidden');
             }
 
             if (status === 'Nháp' || status === 'KHTH trả lại') {
@@ -1422,7 +1422,7 @@
 
             const isStrictKHTH = currentUser.Role === 'Admin_KHTH';
             const isTCKT = currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN');
-            
+
             // Chỉ TCKT mới được xem tiền lúc chưa chốt. Khi đã chốt thì tất cả (gồm KHTH và Khoa) đều được xem.
             const canViewMoney = isTCKT || status === 'Đã chốt';
 
@@ -1729,7 +1729,7 @@
             const isKHTH = isGlobalAdmin();
             const isTCKT = currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN');
             const isOwner = isStrictKHTH
-                || currentUser.KhoaList.includes(maKhoa) 
+                || currentUser.KhoaList.includes(maKhoa)
                 || (isTCKT && (maKhoa === 'TAICHINHKETOAN' || maKhoa === 'TAIVU'));
             // Chỉ TCKT được hiển thị tiền. KHTH và Khoa phòng chỉ được hiển thị khi trạng thái là 'Đã chốt'
             const canViewMoney = isTCKT || status === 'Đã chốt';

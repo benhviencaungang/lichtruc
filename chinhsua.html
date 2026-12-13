@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="vi">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,6 +8,9 @@
     <link rel="icon" type="image/x-icon" href="logo.ico">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-config.js"></script>
+    <script src="auth-shared.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -18,97 +22,195 @@
     </script>
     <style>
         /* CSS Dành riêng cho khi in (Khổ A5 Ngang) */
-        @page { size: A5 landscape; margin: 10mm; }
-        @media print {
-            html, body, #main-content, .flex-1, #detail-view { height: auto !important; min-height: auto !important; overflow: visible !important; position: static !important; display: block !important; background-color: white !important; }
-            #login-screen, header, #list-view, #camera-modal, .no-print, #global-loading { display: none !important; }
-            .print-paper { position: absolute !important; top: 0 !important; left: 0 !important; margin: 0 !important; padding: 0 !important; border: none !important; box-shadow: none !important; width: 100% !important; max-width: none !important; background-color: white !important; }
-            .print-input { border: none !important; background: transparent !important; resize: none !important; padding: 0 !important; overflow: visible !important; }
-            .print-input::placeholder { color: transparent !important; }
-            select.print-input { -webkit-appearance: none; -moz-appearance: none; appearance: none; }
+        @page {
+            size: A5 landscape;
+            margin: 10mm;
         }
-        textarea { overflow: hidden; }
-        .fade-in { animation: fadeIn 0.3s ease-in-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-        
+
+        @media print {
+
+            html,
+            body,
+            #main-content,
+            .flex-1,
+            #detail-view {
+                height: auto !important;
+                min-height: auto !important;
+                overflow: visible !important;
+                position: static !important;
+                display: block !important;
+                background-color: white !important;
+            }
+
+            #login-screen,
+            header,
+            #list-view,
+            #camera-modal,
+            .no-print,
+            #global-loading {
+                display: none !important;
+            }
+
+            .print-paper {
+                position: absolute !important;
+                top: 0 !important;
+                left: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                box-shadow: none !important;
+                width: 100% !important;
+                max-width: none !important;
+                background-color: white !important;
+            }
+
+            .print-input {
+                border: none !important;
+                background: transparent !important;
+                resize: none !important;
+                padding: 0 !important;
+                overflow: visible !important;
+            }
+
+            .print-input::placeholder {
+                color: transparent !important;
+            }
+
+            select.print-input {
+                -webkit-appearance: none;
+                -moz-appearance: none;
+                appearance: none;
+            }
+        }
+
+        textarea {
+            overflow: hidden;
+        }
+
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
         /* CĂN CHỈNH LẠI CHỮ KÝ */
-        .signature-img { 
-            max-height: 70px; /* Tăng chiều cao để chữ ký rõ hơn */
-            width: 100%; 
-            object-fit: contain; 
-            margin: 0 auto; 
-            display: block; 
-            mix-blend-mode: multiply; 
+        .signature-img {
+            max-height: 70px;
+            /* Tăng chiều cao để chữ ký rõ hơn */
+            width: 100%;
+            object-fit: contain;
+            margin: 0 auto;
+            display: block;
+            mix-blend-mode: multiply;
         }
     </style>
 </head>
+
 <body class="bg-slate-50 text-slate-800 font-sans min-h-screen">
 
     <!-- GLOBAL LOADING -->
-    <div id="global-loading" class="fixed inset-0 bg-slate-900/70 z-[9999] flex flex-col items-center justify-center fade-in hidden no-print">
+    <div id="global-loading"
+        class="fixed inset-0 bg-slate-900/70 z-[9999] flex flex-col items-center justify-center fade-in hidden no-print">
         <i data-lucide="loader-2" class="w-12 h-12 text-medical-500 animate-spin mb-4"></i>
         <p class="text-white font-bold text-lg" id="loading-text">Đang tải dữ liệu...</p>
     </div>
 
     <!-- MÀN HÌNH ĐĂNG NHẬP -->
-    <div id="login-screen" class="fixed inset-0 bg-medical-900 z-[100] flex items-center justify-center fade-in hidden no-print">
+    <div id="login-screen"
+        class="fixed inset-0 bg-medical-900 z-[100] flex items-center justify-center fade-in hidden no-print">
         <div class="bg-white p-6 md:p-8 rounded-2xl shadow-2xl w-[90%] max-w-md mx-auto relative">
             <div class="text-center mb-8">
-                <div class="w-16 h-16 bg-medical-100 text-medical-600 rounded-full flex items-center justify-center mx-auto mb-4"><i data-lucide="file-pen" class="w-8 h-8"></i></div>
+                <div
+                    class="w-16 h-16 bg-medical-100 text-medical-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i data-lucide="file-pen" class="w-8 h-8"></i></div>
                 <h1 class="text-2xl font-bold text-slate-800">Đăng nhập Hệ thống</h1>
                 <p class="text-slate-500 text-sm mt-1">Quản lý Phiếu Yêu Cầu Hỗ Trợ</p>
-                <div id="initial-loading" class="hidden text-medical-600 text-xs font-medium mt-4 flex items-center justify-center">
+                <div id="initial-loading"
+                    class="hidden text-medical-600 text-xs font-medium mt-4 flex items-center justify-center">
                     <i data-lucide="loader-2" class="w-4 h-4 mr-2 animate-spin"></i> Đang tải dữ liệu từ máy chủ...
                 </div>
             </div>
             <form onsubmit="handleLogin(event)">
-                <div class="mb-4"><label class="block text-sm font-medium text-slate-700 mb-1">Tài khoản</label><input type="text" id="username" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-medical-500 outline-none" required></div>
-                <div class="mb-6"><label class="block text-sm font-medium text-slate-700 mb-1">Mật khẩu</label><input type="password" id="password" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-medical-500 outline-none" required></div>
-                <button type="submit" class="w-full bg-medical-600 text-white py-2 rounded-lg hover:bg-medical-700 transition font-medium flex justify-center items-center"><i data-lucide="log-in" class="w-4 h-4 mr-2"></i> Đăng nhập</button>
+                <div class="mb-4"><label class="block text-sm font-medium text-slate-700 mb-1">Tài khoản</label><input
+                        type="text" id="username"
+                        class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-medical-500 outline-none"
+                        required></div>
+                <div class="mb-6"><label class="block text-sm font-medium text-slate-700 mb-1">Mật khẩu</label><input
+                        type="password" id="password"
+                        class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-medical-500 outline-none"
+                        required></div>
+                <button type="submit"
+                    class="w-full bg-medical-600 text-white py-2 rounded-lg hover:bg-medical-700 transition font-medium flex justify-center items-center"><i
+                        data-lucide="log-in" class="w-4 h-4 mr-2"></i> Đăng nhập</button>
             </form>
-            <button onclick="window.location.href='index.html'" class="w-full mt-4 text-slate-500 hover:text-medical-600 text-sm flex items-center justify-center transition"><i data-lucide="arrow-left" class="w-4 h-4 mr-1"></i> Quay lại trang chủ</button>
+            <button onclick="window.location.href='index.html'"
+                class="w-full mt-4 text-slate-500 hover:text-medical-600 text-sm flex items-center justify-center transition"><i
+                    data-lucide="arrow-left" class="w-4 h-4 mr-1"></i> Quay lại trang chủ</button>
         </div>
     </div>
 
     <!-- MODAL QUẢN LÝ CHỮ KÝ (CAMERA & UPLOAD) -->
-    <div id="camera-modal" class="fixed inset-0 bg-slate-900/90 z-[9999] flex items-center justify-center fade-in hidden no-print p-4">
+    <div id="camera-modal"
+        class="fixed inset-0 bg-slate-900/90 z-[9999] flex items-center justify-center fade-in hidden no-print p-4">
         <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col">
             <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
                 <h3 class="font-bold text-slate-800 text-lg">Cập nhật Chữ ký số</h3>
-                <button onclick="closeCamera()" class="text-slate-500 hover:text-red-500"><i data-lucide="x" class="w-6 h-6"></i></button>
+                <button onclick="closeCamera()" class="text-slate-500 hover:text-red-500"><i data-lucide="x"
+                        class="w-6 h-6"></i></button>
             </div>
             <div class="p-4 flex flex-col items-center space-y-4 bg-slate-100">
-                <p class="text-xs text-slate-500 text-center">Bạn có thể chụp trực tiếp hoặc tải lên ảnh chữ ký có sẵn. Hệ thống sẽ tự động xóa nền trắng.</p>
-                
+                <p class="text-xs text-slate-500 text-center">Bạn có thể chụp trực tiếp hoặc tải lên ảnh chữ ký có sẵn.
+                    Hệ thống sẽ tự động xóa nền trắng.</p>
+
                 <!-- Vùng Camera -->
-                <div id="video-container" class="relative w-full max-w-[320px] aspect-video bg-black rounded-lg overflow-hidden shadow-inner border-2 border-slate-300">
+                <div id="video-container"
+                    class="relative w-full max-w-[320px] aspect-video bg-black rounded-lg overflow-hidden shadow-inner border-2 border-slate-300">
                     <video id="camera-stream" autoplay playsinline class="w-full h-full object-cover"></video>
-                    <div class="absolute inset-0 border-2 border-dashed border-white/50 m-4 rounded pointer-events-none z-10"></div>
+                    <div
+                        class="absolute inset-0 border-2 border-dashed border-white/50 m-4 rounded pointer-events-none z-10">
+                    </div>
                 </div>
 
                 <!-- Vùng hiển thị kết quả tách nền -->
-                <div id="result-container" class="hidden relative w-full max-w-[320px] bg-[url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAADFJREFUOE9jZCASMDKgAnv37v3PwsLCQJJk165d/yH4yJJoDBlNgHE0DTANjKMpYDQBRwAA4sITM18T43wAAAAASUVORK5CYII=')] rounded-lg overflow-hidden shadow-inner border-2 border-medical-300 p-2 flex justify-center items-center">
+                <div id="result-container"
+                    class="hidden relative w-full max-w-[320px] bg-[url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAADFJREFUOE9jZCASMDKgAnv37v3PwsLCQJJk165d/yH4yJJoDBlNgHE0DTANjKMpYDQBRwAA4sITM18T43wAAAAASUVORK5CYII=')] rounded-lg overflow-hidden shadow-inner border-2 border-medical-300 p-2 flex justify-center items-center">
                     <canvas id="canvas-result" class="w-full h-auto object-contain"></canvas>
                 </div>
 
                 <!-- Nút điều khiển -->
                 <div class="flex flex-wrap gap-2 w-full justify-center">
-                    <button id="btn-capture" onclick="captureAndProcess()" class="bg-medical-600 text-white px-4 py-2 rounded-full shadow hover:bg-medical-700 flex items-center transition font-bold text-sm">
+                    <button id="btn-capture" onclick="captureAndProcess()"
+                        class="bg-medical-600 text-white px-4 py-2 rounded-full shadow hover:bg-medical-700 flex items-center transition font-bold text-sm">
                         <i data-lucide="camera" class="w-4 h-4 mr-2"></i> Chụp ảnh
                     </button>
                     <!-- Input ẩn và Nút Upload ảnh -->
-                    <input type="file" id="file-upload-sig" accept="image/*" class="hidden" onchange="handleFileUpload(event)">
-                    <button id="btn-upload" onclick="document.getElementById('file-upload-sig').click()" class="bg-blue-600 text-white px-4 py-2 rounded-full shadow hover:bg-blue-700 flex items-center transition font-bold text-sm">
+                    <input type="file" id="file-upload-sig" accept="image/*" class="hidden"
+                        onchange="handleFileUpload(event)">
+                    <button id="btn-upload" onclick="document.getElementById('file-upload-sig').click()"
+                        class="bg-blue-600 text-white px-4 py-2 rounded-full shadow hover:bg-blue-700 flex items-center transition font-bold text-sm">
                         <i data-lucide="upload" class="w-4 h-4 mr-2"></i> Tải ảnh lên
                     </button>
 
-                    <button id="btn-flip" onclick="flipSignature()" class="hidden bg-indigo-100 text-indigo-700 px-4 py-2 rounded-full shadow hover:bg-indigo-200 flex items-center transition font-bold text-sm">
+                    <button id="btn-flip" onclick="flipSignature()"
+                        class="hidden bg-indigo-100 text-indigo-700 px-4 py-2 rounded-full shadow hover:bg-indigo-200 flex items-center transition font-bold text-sm">
                         <i data-lucide="flip-horizontal" class="w-4 h-4 mr-1"></i> Lật ảnh
                     </button>
-                    <button id="btn-retake" onclick="resetCamera()" class="hidden bg-slate-200 text-slate-700 px-4 py-2 rounded-full shadow hover:bg-slate-300 flex items-center transition font-bold text-sm">
+                    <button id="btn-retake" onclick="resetCamera()"
+                        class="hidden bg-slate-200 text-slate-700 px-4 py-2 rounded-full shadow hover:bg-slate-300 flex items-center transition font-bold text-sm">
                         <i data-lucide="refresh-cw" class="w-4 h-4 mr-1"></i> Làm lại
                     </button>
-                    <button id="btn-save-sig" onclick="uploadSignature()" class="hidden bg-emerald-600 text-white px-4 py-2 rounded-full shadow hover:bg-emerald-700 flex items-center transition font-bold text-sm w-full mt-2 justify-center">
+                    <button id="btn-save-sig" onclick="uploadSignature()"
+                        class="hidden bg-emerald-600 text-white px-4 py-2 rounded-full shadow hover:bg-emerald-700 flex items-center transition font-bold text-sm w-full mt-2 justify-center">
                         <i data-lucide="upload-cloud" class="w-5 h-5 mr-2"></i> Lưu chữ ký mới
                     </button>
                 </div>
@@ -122,14 +224,18 @@
     <div id="main-content" class="hidden h-screen flex flex-col">
         <header class="bg-white border-b shadow-sm p-4 flex justify-between items-center z-10 shrink-0 no-print">
             <div class="flex items-center">
-                <button onclick="window.location.href='index.html'" class="p-2 text-slate-500 hover:text-medical-600 hover:bg-slate-100 rounded-lg transition mr-2"><i data-lucide="home" class="w-5 h-5"></i></button>
+                <button onclick="window.location.href='index.html'"
+                    class="p-2 text-slate-500 hover:text-medical-600 hover:bg-slate-100 rounded-lg transition mr-2"><i
+                        data-lucide="home" class="w-5 h-5"></i></button>
                 <h1 class="font-bold text-lg text-slate-800 border-l pl-4 border-slate-300">Quản lý Yêu Cầu Hỗ Trợ</h1>
             </div>
             <div class="flex items-center space-x-3">
-                <button onclick="openCameraModal()" class="px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 rounded-lg text-xs font-bold flex items-center shadow-sm transition">
+                <button onclick="openCameraModal()"
+                    class="px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 rounded-lg text-xs font-bold flex items-center shadow-sm transition">
                     <i data-lucide="pen-tool" class="w-4 h-4 mr-1"></i> Quản lý Chữ ký
                 </button>
-                <span id="user-info-badge" class="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium border border-slate-200 flex items-center"></span>
+                <span id="user-info-badge"
+                    class="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium border border-slate-200 flex items-center"></span>
             </div>
         </header>
 
@@ -137,12 +243,14 @@
             <!-- VIEW 1: DANH SÁCH -->
             <div id="list-view" class="h-full p-4 md:p-6 overflow-y-auto fade-in">
                 <div class="max-w-6xl mx-auto space-y-4">
-                    <div class="flex justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <div
+                        class="flex justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-slate-200">
                         <div>
                             <h2 class="font-bold text-lg text-slate-800">Danh sách Phiếu</h2>
                             <p class="text-sm text-slate-500">Quy trình duyệt: Người Yêu Cầu ➔ Kế toán ➔ CNTT</p>
                         </div>
-                        <button onclick="openNewTicket()" class="bg-medical-600 text-white px-4 py-2 rounded-lg shadow hover:bg-medical-700 flex items-center transition font-medium">
+                        <button onclick="openNewTicket()"
+                            class="bg-medical-600 text-white px-4 py-2 rounded-lg shadow hover:bg-medical-700 flex items-center transition font-medium">
                             <i data-lucide="plus" class="w-5 h-5 mr-2"></i> Tạo Phiếu Mới
                         </button>
                     </div>
@@ -168,13 +276,20 @@
 
             <!-- VIEW 2: CHI TIẾT & IN -->
             <div id="detail-view" class="h-full bg-slate-200 overflow-y-auto fade-in hidden pb-10">
-                <div class="sticky top-0 bg-white border-b shadow-sm p-4 flex justify-between items-center z-50 no-print">
-                    <button onclick="closeTicketDetail()" class="flex items-center text-slate-600 hover:text-medical-600 transition font-medium px-3 py-1.5 bg-slate-100 rounded-lg"><i data-lucide="arrow-left" class="w-4 h-4 mr-2"></i> Quay lại danh sách</button>
+                <div
+                    class="sticky top-0 bg-white border-b shadow-sm p-4 flex justify-between items-center z-50 no-print">
+                    <button onclick="closeTicketDetail()"
+                        class="flex items-center text-slate-600 hover:text-medical-600 transition font-medium px-3 py-1.5 bg-slate-100 rounded-lg"><i
+                            data-lucide="arrow-left" class="w-4 h-4 mr-2"></i> Quay lại danh sách</button>
                     <div class="flex space-x-2" id="action-buttons-container"></div>
                 </div>
 
-                <div class="max-w-[210mm] mx-auto mt-8 bg-white p-8 md:p-10 shadow-lg rounded-xl print-paper border border-slate-200 relative">
-                    <div id="ticket-watermark" class="absolute inset-0 flex items-center justify-center opacity-10 pointer-events-none hidden no-print z-0"><span class="text-6xl font-black uppercase text-red-600 transform -rotate-45" id="watermark-text"></span></div>
+                <div
+                    class="max-w-[210mm] mx-auto mt-8 bg-white p-8 md:p-10 shadow-lg rounded-xl print-paper border border-slate-200 relative">
+                    <div id="ticket-watermark"
+                        class="absolute inset-0 flex items-center justify-center opacity-10 pointer-events-none hidden no-print z-0">
+                        <span class="text-6xl font-black uppercase text-red-600 transform -rotate-45"
+                            id="watermark-text"></span></div>
 
                     <div class="relative z-10">
                         <div class="flex justify-between items-start mb-6">
@@ -185,7 +300,8 @@
                             </div>
                             <div class="text-center w-1/2">
                                 <p class="font-bold text-sm">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>
-                                <p class="font-bold text-sm border-b border-slate-800 inline-block pb-1">Độc lập - Tự do - Hạnh phúc</p>
+                                <p class="font-bold text-sm border-b border-slate-800 inline-block pb-1">Độc lập - Tự do
+                                    - Hạnh phúc</p>
                             </div>
                         </div>
 
@@ -197,36 +313,50 @@
                         <div class="space-y-4 text-sm leading-relaxed">
                             <div class="flex items-center">
                                 <span class="font-bold w-40 flex-shrink-0">Người tạo phiếu:</span>
-                                <input type="text" id="inp-nguoi-yeu-cau" class="w-full border-b border-dotted border-slate-400 outline-none print-input font-bold text-medical-700" readonly>
+                                <input type="text" id="inp-nguoi-yeu-cau"
+                                    class="w-full border-b border-dotted border-slate-400 outline-none print-input font-bold text-medical-700"
+                                    readonly>
                             </div>
                             <div class="flex items-center">
                                 <span class="font-bold w-40 flex-shrink-0">Khoa / Phòng:</span>
-                                <select id="inp-khoa" class="w-full border-b border-dotted border-slate-400 outline-none print-input bg-transparent cursor-pointer py-1 font-bold text-slate-800"></select>
+                                <select id="inp-khoa"
+                                    class="w-full border-b border-dotted border-slate-400 outline-none print-input bg-transparent cursor-pointer py-1 font-bold text-slate-800"></select>
                             </div>
 
                             <div class="flex items-center no-print" id="wrap-nguoi2-toggle">
                                 <label class="flex items-center space-x-2 cursor-pointer text-medical-600 font-bold">
-                                    <input type="checkbox" id="cb-has-nguoi2" onchange="toggleNguoi2()" class="w-4 h-4 rounded text-medical-600 focus:ring-medical-500">
+                                    <input type="checkbox" id="cb-has-nguoi2" onchange="toggleNguoi2()"
+                                        class="w-4 h-4 rounded text-medical-600 focus:ring-medical-500">
                                     <span>Cần thêm 1 Khoa liên đới cùng xác nhận</span>
                                 </label>
                             </div>
 
                             <div class="flex items-center hidden" id="wrap-nguoi-2">
-                                <span class="font-bold w-40 flex-shrink-0 text-medical-700">Đại diện Khoa liên đới:</span>
+                                <span class="font-bold w-40 flex-shrink-0 text-medical-700">Đại diện Khoa liên
+                                    đới:</span>
                                 <div class="relative w-full">
-                                    <input type="text" id="search-nguoi-2" class="w-full border-b border-dotted border-slate-400 outline-none print-input bg-transparent cursor-pointer py-1 font-bold text-medical-700" placeholder="-- Gõ tên nhân sự để tìm kiếm --" autocomplete="off" onfocus="showDropdownNguoi2()" oninput="filterDropdownNguoi2()">
+                                    <input type="text" id="search-nguoi-2"
+                                        class="w-full border-b border-dotted border-slate-400 outline-none print-input bg-transparent cursor-pointer py-1 font-bold text-medical-700"
+                                        placeholder="-- Gõ tên nhân sự để tìm kiếm --" autocomplete="off"
+                                        onfocus="showDropdownNguoi2()" oninput="filterDropdownNguoi2()">
                                     <input type="hidden" id="inp-nguoi-2">
-                                    <div id="dropdown-nguoi-2" class="absolute z-[100] left-0 top-full mt-1 w-full bg-white border border-slate-200 shadow-xl rounded-lg max-h-56 overflow-y-auto hidden no-print"></div>
+                                    <div id="dropdown-nguoi-2"
+                                        class="absolute z-[100] left-0 top-full mt-1 w-full bg-white border border-slate-200 shadow-xl rounded-lg max-h-56 overflow-y-auto hidden no-print">
+                                    </div>
                                 </div>
                             </div>
 
                             <div class="mt-4">
                                 <span class="font-bold block mb-2">Nội dung cần hỗ trợ / chỉnh sửa:</span>
-                                <textarea id="inp-noidung" rows="3" oninput="autoResize(this)" placeholder="Nhập chi tiết dữ liệu cần chỉnh sửa..." class="w-full border border-slate-300 rounded p-2 outline-none print-input focus:border-medical-500 bg-slate-50"></textarea>
+                                <textarea id="inp-noidung" rows="3" oninput="autoResize(this)"
+                                    placeholder="Nhập chi tiết dữ liệu cần chỉnh sửa..."
+                                    class="w-full border border-slate-300 rounded p-2 outline-none print-input focus:border-medical-500 bg-slate-50"></textarea>
                             </div>
                             <div class="mt-4">
                                 <span class="font-bold block mb-2">Lý do:</span>
-                                <textarea id="inp-lydo" rows="2" oninput="autoResize(this)" placeholder="Nhập lý do cần chỉnh sửa (sai sót, đổi ca đột xuất, ...)" class="w-full border border-slate-300 rounded p-2 outline-none print-input focus:border-medical-500 bg-slate-50"></textarea>
+                                <textarea id="inp-lydo" rows="2" oninput="autoResize(this)"
+                                    placeholder="Nhập lý do cần chỉnh sửa (sai sót, đổi ca đột xuất, ...)"
+                                    class="w-full border border-slate-300 rounded p-2 outline-none print-input focus:border-medical-500 bg-slate-50"></textarea>
                             </div>
                         </div>
 
@@ -244,7 +374,9 @@
                                 <p class="font-bold w-full text-center shrink-0 mb-1">Người yêu cầu</p>
                                 <div class="flex w-full h-full justify-center gap-2">
                                     <div id="box-ky-nguoi-yeu-cau" class="flex-1 w-full relative"></div>
-                                    <div id="box-ky-nguoi-yeu-cau-2" class="flex-1 w-full relative hidden border-l border-dashed border-slate-300"></div>
+                                    <div id="box-ky-nguoi-yeu-cau-2"
+                                        class="flex-1 w-full relative hidden border-l border-dashed border-slate-300">
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -257,9 +389,9 @@
     <!-- SCRIPT -->
     <script>
         const GAS_URL = "https://script.google.com/macros/s/AKfycbxry_J3ZcwDSks3FNqsBUqFp-kUfqB1EASsRMQPX0OarCXc0_XYYyhG3xgKKknLzNPy/exec";
-        
-        const DEPT_KETOAN = ["TAICHINHKETOAN", "TAIVU", "KHTH"]; 
-        const DEPT_CNTT = ["CNTT", "KHTH"]; 
+
+        const DEPT_KETOAN = ["TAICHINHKETOAN", "TAIVU", "KHTH"];
+        const DEPT_CNTT = ["CNTT", "KHTH"];
 
         let DB = { NhanVien: [], LuuSoPhieu: [], TrangThaiChinh: [] };
         let currentUser = null;
@@ -305,20 +437,20 @@
             }
         }
 
-        function handleLogin(e) {
+        async function handleLogin(e) {
             e.preventDefault();
-            if(DB.NhanVien.length === 0) return alert("Đang tải dữ liệu, vui lòng đợi...");
             const u = document.getElementById('username').value.toLowerCase().trim();
             const p = document.getElementById('password').value.trim();
-            const user = DB.NhanVien.find(x => String(x.Username).toLowerCase() === u && String(x.Password) === p);
-            
+            const _res = await authLogin(u, p);
+            const user = _res.ok ? _res.user : null;
+
             if (user) {
                 if (user.NgayNghi) return alert("Tài khoản đã nghỉ việc!");
                 user.KhoaList = user.MaKhoa ? user.MaKhoa.split(',').map(s => s.trim()) : [];
                 user.ActiveKhoa = user.KhoaList[0] || 'KHTH';
                 localStorage.setItem('currentUser', JSON.stringify(user));
                 currentUser = user;
-                
+
                 document.getElementById('login-screen').classList.add('hidden');
                 document.getElementById('main-content').classList.remove('hidden');
                 document.getElementById('user-info-badge').innerHTML = `<i data-lucide="user" class="w-4 h-4 mr-2"></i> <span class="font-bold">${currentUser.HoTen}</span> <span class="ml-1 opacity-70">(${currentUser.MaKhoa})</span>`;
@@ -339,22 +471,22 @@
                     _supabase.from('LuuSoPhieu').select('*'),
                     _supabase.from('TrangThaiChinh').select('*')
                 ]);
-                
+
                 DB.NhanVien = users || [];
                 DB.LuuSoPhieu = luuSoPhieu || [];
                 DB.TrangThaiChinh = trangThaiChinh || [];
 
                 const me = DB.NhanVien.find(u => String(u.MaNV) === String(currentUser.MaNV));
-                if(me) {
+                if (me) {
                     currentUser.ChuKy = me.ChuKy;
                     localStorage.setItem('currentUser', JSON.stringify(currentUser));
                 }
                 renderTicketList();
-            } catch (error) { 
-                console.error(error); 
-                alert("Lỗi tải dữ liệu. Vui lòng F5 lại trang."); 
-            } finally { 
-                hideLoading(); 
+            } catch (error) {
+                console.error(error);
+                alert("Lỗi tải dữ liệu. Vui lòng F5 lại trang.");
+            } finally {
+                hideLoading();
             }
         }
 
@@ -378,7 +510,7 @@
             const tickets = DB.LuuSoPhieu.map(p => {
                 const tt = DB.TrangThaiChinh.find(t => t.SoPhieu === p.SoPhieu) || {};
                 return { ...p, TrangThai: tt.TrangThai || "Chưa gửi", NguoiDuyetLog: tt.NguoiDuyet || "" };
-            }).sort((a,b) => a.SoPhieu < b.SoPhieu ? 1 : -1);
+            }).sort((a, b) => a.SoPhieu < b.SoPhieu ? 1 : -1);
 
             const filteredTickets = tickets.filter(t => {
                 const isCreator = String(t.NguoiYeuCau).trim() === String(currentUser.MaNV).trim() || (t.NguoiYeuCau2 && String(t.NguoiYeuCau2).trim() === String(currentUser.MaNV).trim());
@@ -388,7 +520,7 @@
                 return false;
             });
 
-            if(filteredTickets.length === 0) {
+            if (filteredTickets.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-500 italic">Không có phiếu yêu cầu nào.</td></tr>`;
                 return;
             }
@@ -400,13 +532,13 @@
                 const tenKhoaLienDoi = creator2 ? creator2.MaKhoa : "Không có";
 
                 let sttColor = "bg-slate-100 text-slate-600";
-                if(t.TrangThai === "Chờ Đồng ký") sttColor = "bg-orange-100 text-orange-800";
-                else if(t.TrangThai === "Chờ Kế Toán duyệt") sttColor = "bg-yellow-100 text-yellow-800";
-                else if(t.TrangThai === "Chờ CNTT duyệt") sttColor = "bg-blue-100 text-blue-800";
-                else if(t.TrangThai === "Hoàn thành") sttColor = "bg-emerald-100 text-emerald-800";
+                if (t.TrangThai === "Chờ Đồng ký") sttColor = "bg-orange-100 text-orange-800";
+                else if (t.TrangThai === "Chờ Kế Toán duyệt") sttColor = "bg-yellow-100 text-yellow-800";
+                else if (t.TrangThai === "Chờ CNTT duyệt") sttColor = "bg-blue-100 text-blue-800";
+                else if (t.TrangThai === "Hoàn thành") sttColor = "bg-emerald-100 text-emerald-800";
 
                 let dShow = t.NgayYeuCau;
-                if(dShow && dShow.includes('-')) {
+                if (dShow && dShow.includes('-')) {
                     dShow = dShow.split('T')[0].split('-').reverse().join('/');
                 }
 
@@ -428,7 +560,7 @@
             const isChecked = document.getElementById('cb-has-nguoi2').checked;
             const wrap = document.getElementById('wrap-nguoi-2');
             const box2 = document.getElementById('box-ky-nguoi-yeu-cau-2');
-            
+
             if (isChecked) {
                 wrap.classList.remove('hidden'); box2.classList.remove('hidden');
                 renderSignatureBox('box-ky-nguoi-yeu-cau-2', null, "Chờ ký", "Người đại diện");
@@ -465,15 +597,15 @@
             document.getElementById('inp-nguoi-2').value = maNV;
             document.getElementById('search-nguoi-2').value = displayName;
             document.getElementById('dropdown-nguoi-2').classList.add('hidden');
-            
+
             const uInfo = getUserInfo(maNV);
             renderSignatureBox('box-ky-nguoi-yeu-cau-2', uInfo, "Chờ ký");
         }
 
-        document.addEventListener('click', function(event) {
+        document.addEventListener('click', function (event) {
             const wrap = document.getElementById('wrap-nguoi-2');
             const dropdown = document.getElementById('dropdown-nguoi-2');
-            if (wrap && !wrap.contains(event.target)) { if(dropdown) dropdown.classList.add('hidden'); }
+            if (wrap && !wrap.contains(event.target)) { if (dropdown) dropdown.classList.add('hidden'); }
         });
 
         function openNewTicket() {
@@ -481,7 +613,7 @@
             document.getElementById('list-view').classList.add('hidden');
             document.getElementById('detail-view').classList.remove('hidden');
             document.getElementById('lbl-sophieu').innerText = "Số: (Hệ thống tự cấp)/PYC-HT";
-            
+
             const fullName = currentUser.HoTen || currentUser.TenHienThi || currentUser.MaNV;
             document.getElementById('inp-nguoi-yeu-cau').value = fullName;
 
@@ -505,7 +637,7 @@
             document.getElementById('box-ky-nguoi-yeu-cau-2').innerHTML = "";
             document.getElementById('box-ky-ketoan').innerHTML = "";
             document.getElementById('box-ky-cntt').innerHTML = "";
-            
+
             renderSignatureBox('box-ky-nguoi-yeu-cau', currentUser, "Ký nháp");
             document.getElementById('box-ky-nguoi-yeu-cau-2').classList.add('hidden');
             document.getElementById('ticket-watermark').classList.add('hidden');
@@ -522,11 +654,11 @@
 
             document.getElementById('list-view').classList.add('hidden'); document.getElementById('detail-view').classList.remove('hidden');
             document.getElementById('lbl-sophieu').innerText = `Số: ${selectedTicket.SoPhieu}`;
-            
+
             const creator = getUserInfo(selectedTicket.NguoiYeuCau);
             document.getElementById('inp-nguoi-yeu-cau').value = creator ? (creator.TenHienThi || creator.HoTen) : selectedTicket.NguoiYeuCau;
             document.getElementById('inp-khoa').innerHTML = `<option value="${selectedTicket.MaKhoa}">${selectedTicket.MaKhoa}</option>`;
-            
+
             document.getElementById('wrap-nguoi2-toggle').classList.add('hidden');
             document.getElementById('box-ky-nguoi-yeu-cau').innerHTML = ""; document.getElementById('box-ky-nguoi-yeu-cau-2').innerHTML = "";
             document.getElementById('box-ky-ketoan').innerHTML = ""; document.getElementById('box-ky-cntt').innerHTML = "";
@@ -558,12 +690,12 @@
             const logs = selectedTicket.NguoiDuyetLog.split('|');
             logs.forEach(l => {
                 const parts = l.split(':');
-                if(parts.length === 2) {
+                if (parts.length === 2) {
                     const approver = getUserInfo(parts[1]);
-                    if(parts[0] === 'Creator') { renderSignatureBox('box-ky-nguoi-yeu-cau', approver, "Đã ký"); signedCreator1 = true; }
-                    if(parts[0] === 'Nguoi2') { renderSignatureBox('box-ky-nguoi-yeu-cau-2', approver, "Đã ký"); signedCreator2 = true; }
-                    if(parts[0] === 'KeToan') renderSignatureBox('box-ky-ketoan', approver, "Đã duyệt");
-                    if(parts[0] === 'CNTT') renderSignatureBox('box-ky-cntt', approver, "Đã duyệt");
+                    if (parts[0] === 'Creator') { renderSignatureBox('box-ky-nguoi-yeu-cau', approver, "Đã ký"); signedCreator1 = true; }
+                    if (parts[0] === 'Nguoi2') { renderSignatureBox('box-ky-nguoi-yeu-cau-2', approver, "Đã ký"); signedCreator2 = true; }
+                    if (parts[0] === 'KeToan') renderSignatureBox('box-ky-ketoan', approver, "Đã duyệt");
+                    if (parts[0] === 'CNTT') renderSignatureBox('box-ky-cntt', approver, "Đã duyệt");
                 }
             });
 
@@ -579,12 +711,12 @@
         function renderSignatureBox(containerId, userObj, fallbackText = null, overrideName = null) {
             const box = document.getElementById(containerId);
             if (!box) return;
-            
+
             let nameToDisplay = overrideName || (userObj ? (userObj.HoTen || userObj.MaNV) : "---");
-            
+
             let html = `<div class="flex flex-col items-center justify-end h-full w-full">`;
             html += `<div class="flex-1 flex items-center justify-center w-full min-h-[70px]">`;
-            
+
             if (userObj && userObj.ChuKy && userObj.ChuKy.trim() !== "") {
                 html += `<img src="${userObj.ChuKy}" class="signature-img" onerror="this.style.display='none'">`;
             } else {
@@ -594,7 +726,7 @@
             html += `</div>`;
             html += `<div class="font-bold text-medical-800 text-[11px] md:text-sm whitespace-nowrap mt-1 leading-tight pb-1">${nameToDisplay}</div>`;
             html += `</div>`;
-            
+
             box.innerHTML = html;
         }
 
@@ -606,23 +738,23 @@
         async function submitNewTicket() {
             const noiDung = document.getElementById('inp-noidung').value.trim();
             const lyDo = document.getElementById('inp-lydo').value.trim();
-            if(!noiDung) return alert("Vui lòng nhập nội dung cần chỉnh sửa!");
+            if (!noiDung) return alert("Vui lòng nhập nội dung cần chỉnh sửa!");
 
             const isChecked = document.getElementById('cb-has-nguoi2').checked;
             const nguoi2Val = document.getElementById('inp-nguoi-2').value;
-            if(isChecked && !nguoi2Val) return alert("Vui lòng chọn người đại diện Khoa liên đới để đồng xác nhận!");
+            if (isChecked && !nguoi2Val) return alert("Vui lòng chọn người đại diện Khoa liên đới để đồng xác nhận!");
 
             const todayStr = new Date().toISOString().split('T')[0];
-            
+
             showLoading("Đang gửi yêu cầu...");
             try {
                 // 1. Tự động tạo Số Phiếu mới mô phỏng lại logic của Backend cũ
                 const currentYear = new Date().getFullYear();
                 let nextNumber = 1;
-                
+
                 // Lấy danh sách phiếu năm nay để tìm số lớn nhất
                 const { data: currentTickets } = await _supabase.from('LuuSoPhieu').select('SoPhieu, NgayYeuCau');
-                    
+
                 if (currentTickets && currentTickets.length > 0) {
                     const ticketsThisYear = currentTickets.filter(t => t.NgayYeuCau && new Date(t.NgayYeuCau).getFullYear() === currentYear);
                     if (ticketsThisYear.length > 0) {
@@ -633,9 +765,9 @@
                         nextNumber = maxNum + 1;
                     }
                 }
-                
+
                 const soPhieuMoi = String(nextNumber).padStart(4, '0') + "/PYC-HT";
-                
+
                 // 2. Lưu vào bảng LuuSoPhieu
                 const payload = {
                     SoPhieu: soPhieuMoi,
@@ -654,7 +786,7 @@
                 // 3. Tạo trạng thái ban đầu trong TrangThaiChinh
                 const initialLog = "Creator:" + currentUser.MaNV;
                 const initialStatus = isChecked ? "Chờ Đồng ký" : "Chờ Kế Toán duyệt";
-                
+
                 const { error: err2 } = await _supabase.from('TrangThaiChinh').insert({
                     SoPhieu: soPhieuMoi,
                     TrangThai: initialStatus,
@@ -663,13 +795,13 @@
                 if (err2) throw err2;
 
                 alert(`Gửi phiếu thành công! Số phiếu của bạn là: ${soPhieuMoi}`);
-                await loadDashboardData(); 
+                await loadDashboardData();
                 closeTicketDetail();
-            } catch(e) { 
+            } catch (e) {
                 console.error(e);
-                alert("Lỗi kết nối mạng hoặc CSDL!"); 
-            } finally { 
-                hideLoading(); 
+                alert("Lỗi kết nối mạng hoặc CSDL!");
+            } finally {
+                hideLoading();
             }
         }
 
@@ -692,7 +824,7 @@
             }
 
             let canPrint = false;
-            if (isCreator1 || isCreator2 || isCNTT) { canPrint = true; } 
+            if (isCreator1 || isCreator2 || isCNTT) { canPrint = true; }
             else if (isKeToan && ticket.TrangThai === "Hoàn thành") { canPrint = true; }
 
             if (ticket.TrangThai === "Hoàn thành" && ticket.Link && ticket.Link.trim() !== "") {
@@ -708,23 +840,23 @@
         }
 
         async function approveTicket(step) {
-            if(!currentUser.ChuKy) {
+            if (!currentUser.ChuKy) {
                 alert("Bạn chưa có Chữ ký số! Vui lòng bấm 'Quản lý Chữ ký' ở góc trên bên phải trước khi duyệt/ký.");
                 return;
             }
 
-            if(!confirm("Bạn có chắc chắn muốn ký xác nhận phiếu này?")) return;
+            if (!confirm("Bạn có chắc chắn muốn ký xác nhận phiếu này?")) return;
 
             let newTrangThai = ""; let logPrefix = "";
-            if (step === 'NGUOI2') { newTrangThai = "Chờ Kế Toán duyệt"; logPrefix = "Nguoi2"; } 
-            else if (step === 'KETOAN') { newTrangThai = "Chờ CNTT duyệt"; logPrefix = "KeToan"; } 
+            if (step === 'NGUOI2') { newTrangThai = "Chờ Kế Toán duyệt"; logPrefix = "Nguoi2"; }
+            else if (step === 'KETOAN') { newTrangThai = "Chờ CNTT duyệt"; logPrefix = "KeToan"; }
             else if (step === 'CNTT') { newTrangThai = "Hoàn thành"; logPrefix = "CNTT"; }
 
             let newLog = selectedTicket.NguoiDuyetLog ? `${selectedTicket.NguoiDuyetLog}|${logPrefix}:${currentUser.MaNV}` : `${logPrefix}:${currentUser.MaNV}`;
 
-            if(step === 'CNTT') showLoading("Đang chốt phiếu hoàn thành...");
+            if (step === 'CNTT') showLoading("Đang chốt phiếu hoàn thành...");
             else showLoading("Đang xử lý chữ ký...");
-            
+
             try {
                 // Upsert vào bảng TrangThaiChinh thay vì gọi tới GAS
                 const { error } = await _supabase.from('TrangThaiChinh').upsert({
@@ -732,19 +864,19 @@
                     TrangThai: newTrangThai,
                     NguoiDuyet: newLog
                 });
-                
+
                 if (error) throw error;
-                
+
                 alert("Đã ký xác nhận thành công!");
-                await loadDashboardData(); 
-                openTicketDetail(selectedTicket.SoPhieu); 
+                await loadDashboardData();
+                openTicketDetail(selectedTicket.SoPhieu);
             } catch (e) {
                 console.error(e);
                 alert("Lỗi hệ thống: " + e.message);
-                await loadDashboardData(); 
+                await loadDashboardData();
                 closeTicketDetail();
-            } finally { 
-                hideLoading(); 
+            } finally {
+                hideLoading();
             }
         }
 
@@ -757,10 +889,10 @@
             document.getElementById('camera-modal').classList.remove('hidden');
             document.getElementById('video-container').classList.remove('hidden');
             document.getElementById('result-container').classList.add('hidden');
-            
+
             document.getElementById('btn-capture').classList.remove('hidden');
             document.getElementById('btn-upload').classList.remove('hidden');
-            
+
             document.getElementById('btn-flip').classList.add('hidden');
             document.getElementById('btn-retake').classList.add('hidden');
             document.getElementById('btn-save-sig').classList.add('hidden');
@@ -787,15 +919,15 @@
         function resetCamera() {
             document.getElementById('video-container').classList.remove('hidden');
             document.getElementById('result-container').classList.add('hidden');
-            
+
             document.getElementById('btn-capture').classList.remove('hidden');
             document.getElementById('btn-upload').classList.remove('hidden');
-            
+
             document.getElementById('btn-flip').classList.add('hidden');
             document.getElementById('btn-retake').classList.add('hidden');
             document.getElementById('btn-save-sig').classList.add('hidden');
-            
-            if(videoStream) document.getElementById('camera-stream').play();
+
+            if (videoStream) document.getElementById('camera-stream').play();
         }
 
         function captureAndProcess() {
@@ -803,7 +935,7 @@
             const container = document.getElementById('video-container');
             const hiddenCanvas = document.getElementById('canvas-hidden');
             const resultCanvas = document.getElementById('canvas-result');
-            
+
             const cw = container.clientWidth; const ch = container.clientHeight;
             const vw = video.videoWidth; const vh = video.videoHeight;
 
@@ -815,34 +947,34 @@
             const drawW = vw * scale; const drawH = vh * scale;
             const drawX = (cw - drawW) / 2; const drawY = (ch - drawH) / 2;
 
-            tempCtx.setTransform(1, 0, 0, 1, 0, 0); 
+            tempCtx.setTransform(1, 0, 0, 1, 0, 0);
             tempCtx.drawImage(video, drawX, drawY, drawW, drawH);
 
             const margin = 16;
             const cropW = cw - margin * 2; const cropH = ch - margin * 2;
             const imgData = tempCtx.getImageData(margin, margin, cropW, cropH);
-            
+
             processImageDataAndDisplay(imgData, cropW, cropH);
         }
 
         function handleFileUpload(event) {
             const file = event.target.files[0];
             if (!file) return;
-            
+
             const reader = new FileReader();
-            reader.onload = function(e) {
+            reader.onload = function (e) {
                 const img = new Image();
-                img.onload = function() {
+                img.onload = function () {
                     const canvas = document.createElement('canvas');
                     const MAX_WIDTH = 600;
                     let width = img.width; let height = img.height;
 
                     if (width > MAX_WIDTH) { height *= MAX_WIDTH / width; width = MAX_WIDTH; }
-                    
+
                     canvas.width = width; canvas.height = height;
                     const ctx = canvas.getContext('2d');
                     ctx.drawImage(img, 0, 0, width, height);
-                    
+
                     const imgData = ctx.getImageData(0, 0, width, height);
                     processImageDataAndDisplay(imgData, width, height);
                 }
@@ -853,12 +985,12 @@
 
         function processImageDataAndDisplay(imgData, width, height) {
             const data = imgData.data;
-            const threshold = 160; 
-            
+            const threshold = 160;
+
             for (let i = 0; i < data.length; i += 4) {
                 const r = data[i]; const g = data[i + 1]; const b = data[i + 2];
                 const v = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-                if (v >= threshold) { data[i + 3] = 0; } 
+                if (v >= threshold) { data[i + 3] = 0; }
                 else { data[i] = 0; data[i + 1] = 20; data[i + 2] = 120; data[i + 3] = 255; }
             }
 
@@ -868,11 +1000,11 @@
 
             document.getElementById('video-container').classList.add('hidden');
             document.getElementById('result-container').classList.remove('hidden');
-            
+
             document.getElementById('btn-capture').classList.add('hidden');
             document.getElementById('btn-upload').classList.add('hidden');
-            
-            document.getElementById('btn-flip').classList.remove('hidden'); 
+
+            document.getElementById('btn-flip').classList.remove('hidden');
             document.getElementById('btn-retake').classList.remove('hidden');
             document.getElementById('btn-save-sig').classList.remove('hidden');
         }
@@ -891,8 +1023,8 @@
 
         async function uploadSignature() {
             const canvas = document.getElementById('canvas-result');
-            const base64Data = canvas.toDataURL('image/png'); 
-            
+            const base64Data = canvas.toDataURL('image/png');
+
             showLoading("Đang lưu chữ ký lên hệ thống...");
             try {
                 // 1. Convert base64 Data sang Blob Image
@@ -925,18 +1057,19 @@
                     .eq('MaNV', currentUser.MaNV);
 
                 if (dbError) throw dbError;
-                
+
                 alert("Lưu chữ ký mới thành công! Chữ ký cũ (nếu có) đã được thay thế.");
                 currentUser.ChuKy = publicUrl;
                 localStorage.setItem('currentUser', JSON.stringify(currentUser));
                 closeCamera();
-            } catch(e) {
+            } catch (e) {
                 console.error(e);
                 alert("Lỗi kết nối khi tải file lên Storage của Supabase.");
-            } finally { 
-                hideLoading(); 
+            } finally {
+                hideLoading();
             }
         }
     </script>
 </body>
+
 </html>

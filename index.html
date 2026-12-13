@@ -273,6 +273,9 @@
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans h-screen overflow-hidden flex relative">
+    <div id="boot-screen" class="fixed inset-0 bg-medical-900 z-[60] flex items-center justify-center">
+        <i data-lucide="loader-2" class="w-10 h-10 text-white animate-spin"></i>
+    </div>
     <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col space-y-2 pointer-events-none no-print">
     </div>
     <!-- TOAST CONTAINER -->
@@ -333,7 +336,7 @@
     <!-- ========================================================================================= -->
     <!-- MODULE: MÀN HÌNH ĐĂNG NHẬP -->
     <!-- ========================================================================================= -->
-    <div id="login-screen" class="fixed inset-0 bg-medical-900 z-50 flex items-center justify-center fade-in">
+    <div id="login-screen" class="fixed inset-0 bg-medical-900 z-50 flex items-center justify-center fade-in hidden">
         <div class="bg-white p-6 md:p-8 rounded-2xl shadow-2xl w-[90%] max-w-md mx-auto">
             <div class="text-center mb-8">
                 <img src="logo.ico" alt="Logo BV" class="w-20 h-20 mx-auto mb-4 object-contain drop-shadow-sm"
@@ -922,7 +925,8 @@
                         </div>
                         <div class="hidden md:block p-2 bg-blue-50 text-xs text-blue-700 text-center border-t shrink-0">
                             <i>* Click ô
-                                lịch, sau đó click tên để thêm</i></div>
+                                lịch, sau đó click tên để thêm</i>
+                        </div>
                     </div>
 
                     <!-- KHUNG BẢNG LỊCH TRỰC (Có class table-responsive) -->
@@ -1427,9 +1431,15 @@
                                     nhập</label><input type="text" id="u-username"
                                     class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-medical-500 outline-none">
                             </div>
-                            <div><label class="block text-xs font-medium text-slate-600 mb-1">Mật khẩu</label><input
-                                    type="password" id="u-password"
-                                    class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-medical-500 outline-none">
+                            <div><label class="block text-xs font-medium text-slate-600 mb-1">Mật khẩu</label>
+                                <div id="u-pw-note"
+                                    class="px-3 py-2 text-xs text-slate-500 bg-white border border-dashed rounded-lg">
+                                    Lưu sẽ cấp tài khoản với mật khẩu mặc định <b>123456</b>. Người dùng phải tự đổi ở
+                                    lần đăng nhập đầu.</div>
+                                <button type="button" id="u-btn-reset-pw" onclick="resetUserPassword()"
+                                    class="hidden w-full flex items-center justify-center px-3 py-2 border border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg text-sm font-medium transition">
+                                    <i data-lucide="key-round" class="w-4 h-4 mr-2"></i> Reset mật khẩu về
+                                    123456</button>
                             </div>
                         </div>
                         <div class="flex flex-col md:flex-row md:items-center justify-between gap-2">
@@ -2122,10 +2132,7 @@
         // Khôi phục phiên khi mở trang (dựa trên session Supabase, không tin localStorage)
         window.addEventListener('load', async () => {
             try { await checkAutoLogin(); }
-            catch (e) {
-                const il = document.getElementById('initial-loading');
-                if (il) il.classList.add('hidden');
-            }
+            catch (e) { showLoginScreen(); }
         });
 
         // ====== Đăng nhập bằng Supabase Auth ======
@@ -2154,23 +2161,27 @@
                 KhoaList: (khoa || []).map(k => k.ma_khoa)
             });
             currentUser.ActiveKhoa = currentUser.KhoaList[0] || 'KHTH';
+            try { localStorage.setItem('currentUser', JSON.stringify(currentUser)); } catch (e) { }
             return true;
+        }
+
+        function showLoginScreen() {
+            const b = document.getElementById('boot-screen'); if (b) b.classList.add('hidden');
+            const il = document.getElementById('initial-loading'); if (il) il.classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
         }
 
         async function checkAutoLogin() {
             const { data: { session } } = await _supabase.auth.getSession();
-            if (!session) {
-                const il = document.getElementById('initial-loading');
-                if (il) il.classList.add('hidden');
-                return;
-            }
+            if (!session) { showLoginScreen(); return; }
             const ok = await loadCurrentProfile();
-            if (!ok) { await _supabase.auth.signOut(); return; }
-            if (currentUser.ngay_nghi) { await _supabase.auth.signOut(); return; }
+            if (!ok) { await _supabase.auth.signOut(); showLoginScreen(); return; }
+            if (currentUser.ngay_nghi) { await _supabase.auth.signOut(); showLoginScreen(); return; }
             await enterApp();
         }
 
         async function enterApp() {
+            const _b = document.getElementById('boot-screen'); if (_b) _b.classList.add('hidden');
             document.getElementById('login-screen').classList.add('hidden');
             const sidebar = document.getElementById('sidebar');
             sidebar.classList.remove('hidden', '-translate-x-full');
@@ -2797,10 +2808,11 @@
         // ĐÃ KHẮC PHỤC CHÍNH BẰNG ASYNC
         async function logActivity(actionDesc, details = "") {
             if (!currentUser) return;
-            const log = { ID: "LOG_" + Date.now(), ThoiGian: new Date().toLocaleString('vi-VN'), TaiKhoan: currentUser.HoTen, VaiTro: currentUser.Role === 'Admin_KHTH' ? 'Admin' : 'Khoa', HanhDong: actionDesc, ChiTiet: details };
-            MOCK_DB.auditLogs.unshift(log);
-            if (MOCK_DB.auditLogs.length > 200) MOCK_DB.auditLogs.pop();
-            await syncWithGAS('sync_LichSuThaoTac', MOCK_DB.auditLogs);
+            try {
+                const log = { ID: "LOG_" + Date.now(), ThoiGian: new Date().toLocaleString('vi-VN'), TaiKhoan: currentUser.HoTen, VaiTro: currentUser.Role === 'Admin_KHTH' ? 'Admin' : 'Khoa', HanhDong: actionDesc, ChiTiet: details };
+                if (typeof MOCK_DB !== 'undefined' && MOCK_DB.auditLogs) { MOCK_DB.auditLogs.unshift(log); if (MOCK_DB.auditLogs.length > 200) MOCK_DB.auditLogs.pop(); }
+                await _supabase.rpc('log_add', { p_hanhdong: actionDesc, p_chitiet: details });
+            } catch (e) { console.warn('Không ghi được nhật ký:', e.message); }
         }
 
         // ---------------------------------------------------------------------------------------
@@ -2838,11 +2850,29 @@
             const p = document.getElementById('password').value;
 
             try {
+                // Kiểm tra khóa trước khi đăng nhập
+                try {
+                    const { data: chk } = await _supabase.rpc('login_check', { p_username: u });
+                    if (chk && chk.locked) {
+                        showToast('Tài khoản đang bị khóa đến ' + fmtLockTime(chk.locked_until) + '. Liên hệ CNTT để mở khóa.', 'error');
+                        return resetLoginButton(btn, originalText);
+                    }
+                } catch (e) { }
+
                 const { data: auth, error } = await _supabase.auth.signInWithPassword({
                     email: usernameToEmail(u), password: p
                 });
                 if (error || !auth || !auth.user) {
-                    showToast("Sai tài khoản hoặc mật khẩu!", "error");
+                    let msg = "Sai tài khoản hoặc mật khẩu!";
+                    try {
+                        const { data: f } = await _supabase.rpc('login_fail', { p_username: u });
+                        if (f && f.locked) {
+                            showToast('Sai quá 5 lần. Tài khoản đã bị khóa 24 giờ. Liên hệ CNTT để mở khóa.', 'error');
+                            return resetLoginButton(btn, originalText);
+                        }
+                        if (f && typeof f.remaining === 'number') msg += ' Còn ' + f.remaining + ' lần.';
+                    } catch (e) { }
+                    showToast(msg, "error");
                     return resetLoginButton(btn, originalText);
                 }
                 const ok = await loadCurrentProfile();
@@ -2856,6 +2886,7 @@
                     showToast("Tài khoản này đã nghỉ việc, không thể đăng nhập!", "error");
                     return resetLoginButton(btn, originalText);
                 }
+                try { await _supabase.rpc('login_reset'); } catch (e) { }
                 await enterApp();
                 logActivity("Đăng nhập hệ thống");
                 resetLoginButton(btn, originalText);
@@ -2870,6 +2901,60 @@
             btn.disabled = false;
             btn.classList.remove('opacity-70', 'cursor-not-allowed');
             lucide.createIcons();
+        }
+
+        function fmtLockTime(ts) { try { return new Date(ts).toLocaleString('vi-VN'); } catch (e) { return ''; } }
+
+        function openChangePasswordModal() {
+            const m = document.getElementById('force-pw-modal');
+            if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+        }
+        async function submitForcePassword() {
+            const np = document.getElementById('fpw-new').value;
+            const cf = document.getElementById('fpw-confirm').value;
+            const err = document.getElementById('fpw-error'); err.classList.add('hidden');
+            if (np.length < 6) { err.textContent = 'Mật khẩu phải có ít nhất 6 ký tự.'; err.classList.remove('hidden'); return; }
+            if (np !== cf) { err.textContent = 'Hai mật khẩu không khớp.'; err.classList.remove('hidden'); return; }
+            const b = document.getElementById('fpw-submit'); b.disabled = true;
+            const { error } = await _supabase.auth.updateUser({ password: np });
+            if (error) { err.textContent = 'Lỗi: ' + error.message; err.classList.remove('hidden'); b.disabled = false; return; }
+            try { await _supabase.rpc('clear_must_change'); } catch (e) { }
+            if (currentUser) currentUser.must_change = false;
+            const m = document.getElementById('force-pw-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+            document.getElementById('fpw-new').value = ''; document.getElementById('fpw-confirm').value = ''; b.disabled = false;
+            showToast('Đã đổi mật khẩu thành công!', 'success');
+        }
+
+        function openUnlockModal() {
+            const m = document.getElementById('unlock-modal');
+            if (m) { m.classList.remove('hidden'); m.classList.add('flex'); lucide.createIcons(); refreshLockedList(); }
+        }
+        function closeUnlockModal() {
+            const m = document.getElementById('unlock-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+        }
+        async function refreshLockedList() {
+            const box = document.getElementById('locked-list'); if (!box) return;
+            box.innerHTML = '<div class="text-slate-400 text-sm">Đang tải...</div>';
+            try {
+                const { data, error } = await _supabase.rpc('locked_list');
+                if (error) throw error;
+                if (!data || data.length === 0) { box.innerHTML = '<div class="text-slate-400 text-sm">Không có tài khoản nào bị khóa.</div>'; return; }
+                box.innerHTML = data.map(function (r) {
+                    const locked = r.locked_until && new Date(r.locked_until) > new Date();
+                    const stt = locked ? ('Khóa đến ' + fmtLockTime(r.locked_until)) : ('Sai ' + r.fails + ' lần');
+                    const cls = locked ? 'text-red-500' : 'text-amber-500';
+                    return '<div class="flex items-center justify-between py-2 border-b"><div><span class="font-semibold">' + r.username + '</span><span class="text-xs ' + cls + ' ml-2">' + stt + '</span></div><button onclick="doUnlock(\'' + r.username + '\')" class="text-xs bg-medical-600 text-white px-3 py-1 rounded">Mở khóa</button></div>';
+                }).join('');
+            } catch (e) { box.innerHTML = '<div class="text-red-500 text-sm">Lỗi tải danh sách.</div>'; }
+        }
+        async function doUnlock(username) {
+            const uname = (username || document.getElementById('unlock-username').value).trim().toLowerCase();
+            if (!uname) return showToast('Nhập tên đăng nhập cần mở khóa.', 'error');
+            const { data, error } = await _supabase.rpc('admin_unlock', { p_username: uname });
+            if (error || (data && data.ok === false)) { showToast('Mở khóa thất bại' + ((data && data.msg) ? (': ' + data.msg) : ''), 'error'); return; }
+            showToast('Đã mở khóa ' + uname, 'success');
+            const inp = document.getElementById('unlock-username'); if (inp) inp.value = '';
+            refreshLockedList();
         }
         async function logout() {
             stopAutoSync();
@@ -2926,6 +3011,7 @@
                     <li><button onclick="switchView('view-admin-thongbao')" class="w-full flex items-center p-2 rounded-lg text-slate-700 hover:bg-medical-50 transition"><i data-lucide="bell-ring" class="w-4 h-4 mr-3"></i> Quản lý Thông báo</button></li>
                     <li><button onclick="switchView('view-admin-departments')" class="w-full flex items-center p-2 rounded-lg text-slate-700 hover:bg-medical-50 transition"><i data-lucide="building-2" class="w-4 h-4 mr-3"></i> Quản lý Khoa/Phòng</button></li>
                     <li><button onclick="switchView('view-admin-users')" class="w-full flex items-center p-2 rounded-lg text-slate-700 hover:bg-medical-50 transition"><i data-lucide="users" class="w-4 h-4 mr-3"></i> Quản lý Nhân sự</button></li>
+                    <li><button onclick="openUnlockModal()" class="w-full flex items-center p-2 rounded-lg text-slate-700 hover:bg-medical-50 transition"><i data-lucide="unlock" class="w-4 h-4 mr-3"></i> Mở khóa đăng nhập</button></li>
                 `);
             } else {
                 menuHtml.push(`
@@ -4038,7 +4124,6 @@
                     document.getElementById('u-sdt').value = user.SDT ? formatSDT(user.SDT) : "";
                     document.getElementById('u-email').value = user.Email || "";
                     document.getElementById('u-username').value = user.Username || "";
-                    document.getElementById('u-password').value = user.Password || "";
                     document.getElementById('u-cccd').value = user.CCCD || "";
                     document.getElementById('u-bhxh').value = user.BHXH || "";
                     document.getElementById('u-cchn').value = user.CCHN || "";
@@ -4076,7 +4161,7 @@
                 document.getElementById('u-manv').readOnly = true;
                 document.getElementById('u-manv').value = Math.floor(100000000 + Math.random() * 900000000).toString();
 
-                ['u-hoten', 'u-sdt', 'u-email', 'u-username', 'u-password', 'u-cccd', 'u-bhxh', 'u-cchn', 'u-ngaynghi'].forEach(id => document.getElementById(id).value = "");
+                ['u-hoten', 'u-sdt', 'u-email', 'u-username', 'u-cccd', 'u-bhxh', 'u-cchn', 'u-ngaynghi'].forEach(id => document.getElementById(id).value = "");
                 document.getElementById('u-cchs').checked = false;
 
                 document.getElementById('u-ngayvaolam').value = new Date().toISOString().split('T')[0];
@@ -4094,7 +4179,32 @@
                     });
                 }
             }
+            // Nhân viên đã có tên đăng nhập -> hiện nút Reset; cấp mới -> hiện ghi chú 123456
+            const _coTK = document.getElementById('form-mode').value === 'edit' && document.getElementById('u-username').value.trim() !== '';
+            document.getElementById('u-btn-reset-pw').classList.toggle('hidden', !_coTK);
+            document.getElementById('u-pw-note').classList.toggle('hidden', _coTK);
+            lucide.createIcons();
             document.getElementById('user-modal').classList.remove('hidden');
+        }
+
+        // Reset mật khẩu nhân viên về 123456 (bắt đổi ở lần đăng nhập sau)
+        function resetUserPassword() {
+            const maNV = document.getElementById('u-manv').value;
+            const u = MOCK_DB.users.find(x => String(x.MaNV) === String(maNV));
+            const uname = ((u && u.Username) || '').trim().toLowerCase();
+            if (!uname) return showToast('Nhân viên này chưa có tài khoản. Nhập tên đăng nhập rồi bấm Lưu để cấp.', 'error');
+            showConfirmModal('Reset mật khẩu', `Đặt lại mật khẩu của tài khoản "${uname}" về 123456? Người dùng sẽ phải đổi mật khẩu ở lần đăng nhập tiếp theo.`, async () => {
+                try {
+                    const { data, error } = await _supabase.rpc('admin_reset_password', { p_username: uname });
+                    if (error || (data && data.ok === false)) {
+                        return showToast('Reset thất bại: ' + ((data && data.msg) || (error && error.message) || ''), 'error');
+                    }
+                    await logActivity('Reset mật khẩu', `Tài khoản: ${uname}`);
+                    showToast(`Đã reset mật khẩu "${uname}" về 123456.`, 'success');
+                } catch (err) {
+                    showToast('Lỗi kết nối khi reset mật khẩu!', 'error');
+                }
+            });
         }
 
         function closeUserModal() { document.getElementById('user-modal').classList.add('hidden'); }
@@ -4186,6 +4296,17 @@
                 }
             }
 
+            // --- KIỂM TRA TÊN ĐĂNG NHẬP ---
+            const usernameInput = document.getElementById('u-username').value.trim().toLowerCase();
+            if (usernameInput) {
+                if (!/^[a-z0-9._-]+$/.test(usernameInput)) {
+                    return showToast("Tên đăng nhập chỉ gồm chữ không dấu, số và dấu . _ -", "error");
+                }
+                if (otherUsers.some(u => String(u.Username || '').trim().toLowerCase() === usernameInput)) {
+                    return showToast(`Tên đăng nhập "${usernameInput}" đã có người dùng!`, "error");
+                }
+            }
+
             const daNghi = document.getElementById('u-danghi').checked;
             const ngayNghiVal = daNghi ? document.getElementById('u-ngaynghi').value : "";
 
@@ -4198,7 +4319,7 @@
                 DanToc: danTocInput,
                 SDT: sdtInput,
                 Email: document.getElementById('u-email').value.trim(),
-                Username: document.getElementById('u-username').value.trim(),
+                Username: usernameInput,
 
 
                 Role: userRole,
@@ -4227,6 +4348,24 @@
             closeUserModal();
             renderAdminUsersTable();
             await syncWithGAS('sync_NhanVien', [newUser]);
+
+            // --- CẤP / CẬP NHẬT TÀI KHOẢN ĐĂNG NHẬP ---
+            if (usernameInput) {
+                try {
+                    const { data: acc, error: accErr } = await _supabase.rpc('admin_upsert_account', {
+                        p_username: usernameInput, p_manv: maNV, p_hoten: hoTenInput,
+                        p_role: userRole, p_makhoa: finalKhoas, p_ngaynghi: ngayNghiVal || null
+                    });
+                    if (accErr || (acc && acc.ok === false)) {
+                        showToast('Đã lưu nhân sự nhưng chưa cấp được tài khoản: ' + ((acc && acc.msg) || (accErr && accErr.message) || ''), 'error');
+                    } else if (acc && acc.created) {
+                        await logActivity('Cấp tài khoản', `Tài khoản: ${usernameInput}`);
+                        showToast(`Đã cấp tài khoản "${usernameInput}" — mật khẩu mặc định 123456.`, 'success');
+                    }
+                } catch (err) {
+                    showToast('Lỗi kết nối khi cấp tài khoản!', 'error');
+                }
+            }
         }
 
         function deleteUser(maNV) {
@@ -4243,6 +4382,12 @@
                     if (error) {
                         throw error;
                     }
+
+                    // 1b. Xóa luôn tài khoản đăng nhập của nhân viên này
+                    try {
+                        const { data: del } = await _supabase.rpc('admin_delete_account', { p_manv: maNV });
+                        if (del && del.ok === false) console.warn('Không xóa được tài khoản:', del.msg);
+                    } catch (e2) { console.warn('Không xóa được tài khoản:', e2.message); }
 
                     // 2. Cập nhật mảng trên giao diện (Local)
                     MOCK_DB.users = MOCK_DB.users.filter(u => String(u.MaNV) !== String(maNV));
@@ -5705,6 +5850,41 @@
             }
         }
     </script>
+    <!-- Màn buộc đổi mật khẩu lần đầu -->
+    <div id="force-pw-modal" class="fixed inset-0 bg-black/60 z-[90] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
+            <h3 class="text-lg font-bold text-slate-800 mb-1">Đổi mật khẩu bắt buộc</h3>
+            <p class="text-sm text-slate-500 mb-4">Bạn đang dùng mật khẩu mặc định. Vui lòng đặt mật khẩu mới để tiếp
+                tục sử dụng.</p>
+            <input id="fpw-new" type="password" placeholder="Mật khẩu mới (≥ 6 ký tự)"
+                class="w-full px-3 py-2 border rounded-lg mb-2 text-sm">
+            <input id="fpw-confirm" type="password" placeholder="Nhập lại mật khẩu mới"
+                class="w-full px-3 py-2 border rounded-lg mb-2 text-sm">
+            <div id="fpw-error" class="text-red-500 text-sm mb-2 hidden"></div>
+            <button id="fpw-submit" onclick="submitForcePassword()"
+                class="w-full bg-medical-600 text-white py-2 rounded-lg font-semibold hover:bg-medical-700">Đổi mật
+                khẩu</button>
+        </div>
+    </div>
+    <!-- Mở khóa đăng nhập (Admin KHTH) -->
+    <div id="unlock-modal" class="fixed inset-0 bg-black/60 z-[90] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-lg font-bold text-slate-800">Mở khóa đăng nhập</h3>
+                <button onclick="closeUnlockModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x"
+                        class="w-5 h-5"></i></button>
+            </div>
+            <div class="flex gap-2 mb-4">
+                <input id="unlock-username" type="text" placeholder="Tên đăng nhập"
+                    class="flex-1 px-3 py-2 border rounded-lg text-sm">
+                <button onclick="doUnlock()"
+                    class="bg-medical-600 text-white px-4 rounded-lg text-sm font-semibold hover:bg-medical-700">Mở
+                    khóa</button>
+            </div>
+            <div class="text-xs font-semibold text-slate-400 uppercase mb-2">Đang bị khóa / có lần sai</div>
+            <div id="locked-list" class="max-h-64 overflow-y-auto"></div>
+        </div>
+    </div>
 </body>
 
 </html>
