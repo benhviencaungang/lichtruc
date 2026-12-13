@@ -4104,13 +4104,13 @@
             });
 
             const roleSelect = document.getElementById('u-role');
-            if (isKhoaAdmin) {
-                if (!maNV) {
-                    roleSelect.value = 'User_Khoa';
-                }
-                roleSelect.disabled = true;
-            } else {
-                roleSelect.disabled = false;
+            // Admin Khoa được chỉnh quyền (Nhân viên / Admin Khoa) cho người trong khoa mình,
+            // không được cấp quyền Admin KHTH. Admin KHTH chỉnh được mọi quyền.
+            const optKHTH = roleSelect.querySelector('option[value="Admin_KHTH"]');
+            if (optKHTH) { optKHTH.hidden = !!isKhoaAdmin; optKHTH.disabled = !!isKhoaAdmin; }
+            roleSelect.disabled = false;
+            if (isKhoaAdmin && !maNV) {
+                roleSelect.value = 'User_Khoa';
             }
 
             if (maNV) {
@@ -4143,10 +4143,11 @@
                         document.getElementById('u-ngaynghi').value = "";
                     }
 
-                    if (!isKhoaAdmin) {
-                        document.getElementById('u-role').value = user.Role || "User_Khoa";
-                    } else {
-                        roleSelect.value = user.Role || "User_Khoa";
+                    roleSelect.value = user.Role || "User_Khoa";
+                    // Không tự đổi quyền của chính mình; Admin Khoa không sửa quyền của Admin KHTH
+                    const laChinhMinh = String(user.MaNV) === String(currentUser.MaNV);
+                    if (laChinhMinh || (isKhoaAdmin && user.Role === 'Admin_KHTH')) {
+                        roleSelect.disabled = true;
                     }
 
                     document.getElementById('u-cchs').checked = user.ChungChiHS;
@@ -4241,9 +4242,17 @@
             if (currentUser && currentUser.Role === 'Admin_Khoa') {
                 if (formMode === 'edit') {
                     if (existingUser.MaNV) {
-                        userRole = existingUser.Role || 'User_Khoa';
+                        const roleCu = existingUser.Role || 'User_Khoa';
+                        const roleChon = document.getElementById('u-role').value;
+                        const duocDoi = roleCu !== 'Admin_KHTH'
+                            && String(existingUser.MaNV) !== String(currentUser.MaNV)
+                            && ['User_Khoa', 'Admin_Khoa'].includes(roleChon);
+                        userRole = duocDoi ? roleChon : roleCu;
                         const oldKhoas = (existingUser.MaKhoa || "").split(',').map(s => s.trim()).filter(Boolean);
                         const unmanagedKhoas = oldKhoas.filter(k => !currentUser.KhoaList.includes(k));
+                        if (userRole === 'Admin_Khoa' && roleCu !== 'Admin_Khoa' && unmanagedKhoas.length) {
+                            return showToast("Nhân viên này thuộc cả khoa khác. Chỉ Admin KHTH mới cấp quyền Admin Khoa cho trường hợp này.", "error");
+                        }
                         finalKhoas = [...new Set([...unmanagedKhoas, ...selectedKhoas])].join(', ');
                     }
                 } else {
