@@ -520,6 +520,27 @@
                 return r;
             }
 
+            // ------------------------------------------------------------------ chu kỳ nâng bậc
+            // "Ngày nâng bậc kế tiếp" để TRỐNG = tự tính theo thời hạn (ngày hưởng bậc + số năm nâng bậc của bảng lương).
+            // Chỉ nhập tay khi được nâng lương TRƯỚC HẠN. Hết chu kỳ thì ngày kế tiếp thành ngày hưởng hiện tại và tính chu kỳ mới.
+            function chuKyNangBac(hs, loaiVC, bacLuong) {
+                const loai = loaiVC || hs.LoaiVC || loaiTheoCDNN(hs.MaCDNN);
+                const bl = S.bangLuong[loai], arr = heSoTheoLoai(loai);
+                let nam = bl ? (+bl.SoNamNangBac || 0) : 3;
+                const bac = +(bacLuong ?? hs.BacLuong) || 0;
+                const bacCuoi = arr.length && bac >= arr.length;
+                if (bacCuoi) nam = (+hs.PC_VuotKhung || 0) > 0 ? 1 : 3;   // bậc cuối: vượt khung 5% sau 3 năm, sau đó mỗi năm +1%
+                const goc = nd(hs.NgayHuongBac), tay = nd(hs.NgayNangBacTiep);
+                if (!goc && !tay) return { hienTai: '', keTiep: '', tuTinh: true, nam, bacCuoi, daQuaKy: false };
+                if (!nam && !tay) return { hienTai: goc, keTiep: '', tuTinh: true, nam, bacCuoi, daQuaKy: false };
+                const cong = (v, n) => { const d = new Date(v + 'T12:00:00'); d.setFullYear(d.getFullYear() + n); return dateToStr(d); };
+                const hom = dateToStr(new Date());
+                let hienTai = goc, keTiep = tay || cong(goc, nam), tuTinh = !tay, daQuaKy = false;
+                let an = 0;
+                while (nam && keTiep && keTiep <= hom && an++ < 60) { hienTai = keTiep; keTiep = cong(hienTai, nam); tuTinh = true; daQuaKy = true; }
+                return { hienTai, keTiep, tuTinh, nam, bacCuoi, daQuaKy };
+            }
+
             // ------------------------------------------------------------------ nhắc hạn
             function nhacHan(u, hs) {
                 if (u.NgayNghi) return {};
@@ -528,7 +549,7 @@
                 const within = (d, n) => d !== null && d <= n;
                 return {
                     chuaCo: !S.hoso[u.MaNV],
-                    nangLuong: within(daysTo(hs.NgayNangBacTiep), 60),
+                    nangLuong: within(daysTo(chuKyNangBac(hs).keTiep), 60),
                     cchn: within(daysTo(hs.CCHN_NgayHetHan), 90),
                     hopDong: within(daysTo(hs.NgayHetHanHD), 60),
                     chucVu: within(daysTo(hs.NgayHetHanCV), 90),
@@ -874,8 +895,9 @@
                 $('hsf-LoaiVC').addEventListener('change', () => { fillBac(false); calcBox(); });
                 $('hsf-BacLuong').addEventListener('change', () => { const v = $('hsf-BacLuong').value; if (v && v !== '__tay') $('hsf-HeSoLuong').value = heSoTheoLoai(loaiDangChon())[+v - 1] ?? ''; if (v === '__tay') $('hsf-HeSoLuong').focus(); calcBox(); });
                 $('hsf-MaChucVu').addEventListener('change', calcBox);
-                document.querySelector('[data-pane="4"]').addEventListener('input', calcBox);
-                calcBox();
+                document.querySelector('[data-pane="4"]').addEventListener('input', () => { calcBox(); hienChuKy(); });
+                document.querySelector('[data-pane="4"]').addEventListener('change', hienChuKy);
+                calcBox(); hienChuKy();
                 $('hsnv-modal').classList.remove('hidden');
                 icons();
                 loadSub();
@@ -942,22 +964,38 @@
                 icons();
             }
 
+            function chuKyTrenForm() {
+                return chuKyNangBac({ NgayHuongBac: $('hsf-NgayHuongBac').value, NgayNangBacTiep: $('hsf-NgayNangBacTiep').value,
+                    PC_VuotKhung: $('hsf-PC_VuotKhung') && $('hsf-PC_VuotKhung').value, MaCDNN: $('hsf-MaCDNN') && $('hsf-MaCDNN').value },
+                    loaiDangChon(), $('hsf-BacLuong') && $('hsf-BacLuong').value);
+            }
+            function hienChuKy() {
+                const o = $('hsf-NgayNangBacTiep'); if (!o) return;
+                let h = $('hsf-chuky-hint');
+                if (!h) { h = document.createElement('div'); h.id = 'hsf-chuky-hint'; h.className = 'text-[11px] mt-1'; o.insertAdjacentElement('afterend', h); }
+                const c = chuKyTrenForm();
+                if (!c.keTiep) { h.className = 'text-[11px] mt-1 text-slate-500'; h.textContent = c.nam ? 'Nhập "Ngày hưởng bậc hiện tại" để tự tính.' : 'Lương thỏa thuận: không tự tính nâng bậc.'; return; }
+                const d = d2vn(c.keTiep), ht = d2vn(c.hienTai);
+                h.className = 'text-[11px] mt-1 ' + (o.value && !c.daQuaKy ? 'text-orange-600' : 'text-emerald-700');
+                h.textContent = (o.value && !c.daQuaKy ? `Nâng lương trước hạn: ${d}` : `Tự tính theo thời hạn (${c.nam} năm${c.bacCuoi ? ', bậc cuối - xét vượt khung' : ''}): ${d}`)
+                    + (c.daQuaKy ? ` · Đã hết chu kỳ, ngày hưởng hiện tại thành ${ht} (lưu hồ sơ để cập nhật)` : '')
+                    + (o.value && !c.daQuaKy ? ' · Xóa ô này để quay về tính theo thời hạn' : ' · Chỉ nhập ô này khi được nâng lương trước hạn');
+            }
             function suggestNangBac() {
-                const ngay = $('hsf-NgayHuongBac').value;
-                if (!ngay) return showToast('Nhập "Ngày hưởng bậc hiện tại" trước.', 'warning');
-                const loai = loaiDangChon(), bl = S.bangLuong[loai];
-                const nam = bl ? (+bl.SoNamNangBac || 0) : 3;
-                if (!nam) return showToast('Loại lương thỏa thuận - không tự tính nâng bậc.', 'warning');
-                const arr = heSoTheoLoai(loai), bac = +$('hsf-BacLuong').value || 0;
-                if (arr.length && bac >= arr.length) return showToast('Đã ở bậc cuối - xét phụ cấp thâm niên vượt khung (5% sau 3 năm, mỗi năm thêm 1%).', 'warning');
-                const d = new Date(ngay + 'T12:00:00'); d.setFullYear(d.getFullYear() + nam);
-                $('hsf-NgayNangBacTiep').value = dateToStr(d);
-                showToast(`Đã tính: ${nam} năm sau ngày hưởng bậc (chưa trừ thời gian không được tính).`, 'success');
+                const c = chuKyTrenForm();
+                if (!c.keTiep) return showToast(c.nam ? 'Nhập "Ngày hưởng bậc hiện tại" trước.' : 'Loại lương thỏa thuận - không tự tính nâng bậc.', 'warning');
+                if (c.daQuaKy) $('hsf-NgayHuongBac').value = c.hienTai;
+                $('hsf-NgayNangBacTiep').value = '';   // để trống = tự tính theo thời hạn
+                hienChuKy();
+                showToast(`Ngày nâng bậc kế tiếp (tự tính): ${d2vn(chuKyTrenForm().keTiep)}.`, 'success');
             }
 
             async function saveProfile() {
                 const m = S.current; if (!m || !isAdmin()) return;
                 const { nv, hs } = collect();
+                // Hết chu kỳ nâng bậc: ngày kế tiếp thành ngày hưởng hiện tại, ô "kế tiếp" để trống (tự tính chu kỳ mới)
+                const ck = chuKyTrenForm();
+                if (ck.daQuaKy) { hs.NgayHuongBac = ck.hienTai; hs.NgayNangBacTiep = null; }
                 if (!nv.HoTen) return showToast('Họ và tên không được để trống!', 'error');
                 if (nv.CCCD && !/^\d{12}$/.test(nv.CCCD)) return showToast('Số CCCD phải gồm đúng 12 chữ số!', 'error');
                 const others = S.users.filter(u => String(u.MaNV) !== m);
@@ -1673,6 +1711,7 @@
                     });
                     const r = tinhLuong(hs);
                     o['PC chức vụ áp dụng'] = r.pccv;
+                    { const ck = chuKyNangBac(hs); o['Ngày hưởng bậc hiện tại'] = d2vn(ck.hienTai); o['Ngày nâng bậc kế tiếp'] = d2vn(ck.keTiep) + (ck.keTiep && !ck.tuTinh ? ' (trước hạn)' : ''); }
                     o['Tổng thu nhập ước tính'] = Math.round(r.tong);
                     o['Thực lĩnh ước tính'] = Math.round(r.thucLinh);
                     o['Ngày nghỉ hưu dự kiến'] = d2vn(dateToStr(ngayNghiHuu(hs.NgaySinh, hs.GioiTinh)));
