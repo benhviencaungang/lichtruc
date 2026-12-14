@@ -265,7 +265,13 @@
             const isAdmin = () => {
                 if (typeof currentUser === 'undefined' || !currentUser) return false;
                 if (currentUser.Role === 'Admin_KHTH') return true;
-                return currentUser.Role === 'Admin_Khoa' && (currentUser.KhoaList || []).map(k => String(k).trim()).includes(MA_KHOA_TCHC);
+                if (currentUser.Role !== 'Admin_Khoa') return false;
+                // Admin thuộc Phòng Tổ chức - Hành chính: nhận theo mã khoa (TOCHUCHANHCHANH / TCHC) hoặc theo tên khoa
+                return (currentUser.KhoaList || []).some(k => {
+                    const ma = String(k).trim(), kp = (MOCK_DB.khoa || []).find(x => String(x.MaKhoa).trim() === ma);
+                    const ten = foldVN((kp && kp.TenKhoa) || '').replace(/[^a-z]/g, '');
+                    return [MA_KHOA_TCHC, 'TCHC'].includes(ma.toUpperCase()) || ten.includes('tochuchanhchanh') || ten.includes('tochuchanhchinh');
+                });
             };
             const NO_PERM = 'Chỉ Admin KHTH và Admin TCHC được truy cập mục này.';
             const icons = () => { try { lucide.createIcons(); } catch (e) { } };
@@ -490,6 +496,7 @@
             // ------------------------------------------------------------------ tính lương
             function tinhLuong(hs) {
                 const lcs = +S.cfg.LuongCoSo || 0;
+                let ql = {}; try { ql = JSON.parse(S.cfg.QuyTacLuong || '{}') || {}; } catch (e) { }   // bật/tắt phụ cấp (trang Tính lương > Quy tắc)
                 const hsl = +hs.HeSoLuong || 0;
                 const pccv = (hs.PC_ChucVu === null || hs.PC_ChucVu === undefined || hs.PC_ChucVu === '') ? pcChucVuAuto(hs.MaChucVu) : +hs.PC_ChucVu;
                 const vkHs = hsl * (+hs.PC_VuotKhung || 0) / 100;
@@ -502,9 +509,9 @@
                     vuotKhung: vkHs * lcs,
                     baoLuu: bl * lcs,
                     uuDai: (hsl * pt / 100 + pccv + vkHs) * lcs * (+hs.PC_UuDaiNghe || 0) / 100,
-                    trachNhiem: (+hs.PC_TrachNhiem || 0) * lcs,
-                    docHai: (+hs.PC_DocHai || 0) * lcs,
-                    khuVuc: (+hs.PC_KhuVuc || 0) * lcs,
+                    trachNhiem: ql.tinhTrachNhiem === false ? 0 : (+hs.PC_TrachNhiem || 0) * lcs,
+                    docHai: ql.tinhDocHai === false ? 0 : (+hs.PC_DocHai || 0) * lcs,
+                    khuVuc: ql.tinhKhuVuc === false ? 0 : (+hs.PC_KhuVuc || 0) * lcs,
                     khac: +hs.PC_Khac || 0
                 };
                 r.tong = r.luong + r.chucVu + r.vuotKhung + r.baoLuu + r.uuDai + r.trachNhiem + r.docHai + r.khuVuc + r.khac;
@@ -926,7 +933,9 @@
                     row(`Lương theo hệ số (${(+hs.HeSoLuong || 0).toFixed(2)}${(+hs.PhanTramHuong || 100) !== 100 ? ' × ' + hs.PhanTramHuong + '%' : ''})`, money(r.luong)) +
                     row(`PC chức vụ (${r.pccv})`, money(r.chucVu)) + row('Thâm niên vượt khung', money(r.vuotKhung)) +
                     row('Chênh lệch bảo lưu', money(r.baoLuu)) + row(`Ưu đãi nghề (${+hs.PC_UuDaiNghe || 0}%)`, money(r.uuDai)) +
-                    row('Trách nhiệm + độc hại + khu vực', money(r.trachNhiem + r.docHai + r.khuVuc)) + row('Phụ cấp khác', money(r.khac)) +
+                    row(`Phụ cấp trách nhiệm (HS ${+hs.PC_TrachNhiem || 0})`, money(r.trachNhiem)) +
+                    row(`Phụ cấp độc hại (HS ${+hs.PC_DocHai || 0})`, money(r.docHai)) +
+                    row(`Phụ cấp khu vực (HS ${+hs.PC_KhuVuc || 0})`, money(r.khuVuc)) + row('Phụ cấp khác', money(r.khac)) +
                     row('Tổng thu nhập', money(r.tong), 'font-bold') +
                     row('Trừ BHXH, BHYT, BHTN (10,5%)', '− ' + money(r.baoHiem), 'text-red-600') +
                     `<div class="flex justify-between pt-2 text-base font-bold text-medical-700"><span>Thực lĩnh ước tính</span><span>${money(r.thucLinh)}</span></div>`;
@@ -1735,15 +1744,7 @@
             document.getElementById('user-fullname').textContent = currentUser.HoTen || '';
             document.getElementById('user-role').textContent = currentUser.Role === 'Admin_KHTH' ? 'Admin KHTH' : (currentUser.Role === 'Admin_Khoa' ? 'Admin ' + (currentUser.KhoaList || []).join(', ') : currentUser.Role);
 
-            if (!HSNV.canAccess()) {
-                view.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 p-8 rounded-xl text-center max-w-md mx-auto mt-10">
-                    <p class="font-bold mb-2">Không có quyền truy cập</p>
-                    <p class="text-sm mb-4">Chỉ Admin KHTH và Admin TCHC được truy cập mục này.</p>
-                    <a href="index.html" class="inline-block px-4 py-2 bg-slate-600 text-white rounded-lg text-sm">Về trang chính</a></div>`;
-                return;
-            }
-
-            // Danh mục khoa và dân tộc (module cần để hiện tên khoa, chọn dân tộc)
+            // Danh mục khoa và dân tộc (tải trước để nhận ra Admin TCHC theo tên khoa; module cần để hiện tên khoa, chọn dân tộc)
             const [khoa, danToc] = await Promise.all([
                 _supabase.from('KhoaPhong').select('*'),
                 _supabase.from('dm_dan_toc').select('*')
@@ -1751,6 +1752,14 @@
             if (khoa.error) console.error(khoa.error);
             MOCK_DB.khoa = (khoa.data || []).map(k => ({ ...k, MaKhoa: String(k.MaKhoa).trim() }));
             MOCK_DB.danToc = danToc.data || [];
+
+            if (!HSNV.canAccess()) {
+                view.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 p-8 rounded-xl text-center max-w-md mx-auto mt-10">
+                    <p class="font-bold mb-2">Không có quyền truy cập</p>
+                    <p class="text-sm mb-4">Chỉ Admin KHTH và Admin TCHC được truy cập mục này.</p>
+                    <a href="index.html" class="inline-block px-4 py-2 bg-slate-600 text-white rounded-lg text-sm">Về trang chính</a></div>`;
+                return;
+            }
 
             await HSNV.open();
         })();

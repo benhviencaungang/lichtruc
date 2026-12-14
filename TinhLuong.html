@@ -210,7 +210,7 @@
         </div>
 
         <div id="warn-box"></div>
-        <div id="cards" class="grid grid-cols-2 lg:grid-cols-5 gap-3"></div>
+        <div id="cards" class="grid grid-cols-2 lg:grid-cols-6 gap-3"></div>
 
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
             <div class="overflow-auto" style="max-height: calc(100vh - 330px)">
@@ -221,6 +221,9 @@
                             <th class="text-left bg-slate-100 min-w-[160px]">Họ tên / Chức vụ</th>
                             <th class="bg-slate-100">HS lương</th>
                             <th class="bg-slate-100">PC CV</th>
+                            <th class="bg-sky-50 text-sky-800">PC trách<br>nhiệm</th>
+                            <th class="bg-sky-50 text-sky-800">PC độc<br>hại</th>
+                            <th class="bg-sky-50 text-sky-800">PC khu<br>vực</th>
                             <th class="bg-slate-100">Lương + PC<br>theo lương</th>
                             <th class="bg-slate-100">Công<br>chuẩn</th>
                             <th class="bg-slate-100">Công<br>hưởng</th>
@@ -240,7 +243,7 @@
                     </thead>
                     <tbody id="luong-tbody">
                         <tr>
-                            <td colspan="19" class="p-8 text-center text-slate-400 italic">Chọn tháng rồi bấm "Tính
+                            <td colspan="22" class="p-8 text-center text-slate-400 italic">Chọn tháng rồi bấm "Tính
                                 lương".</td>
                         </tr>
                     </tbody>
@@ -386,6 +389,8 @@
             congChuan: 'NGAY_THANG', congCoDinh: 22, quyTacV: 3,
             kyHieu: { '+': 'HUONG', '-': 'HUONG', T24: 'HUONG', T12N: 'HUONG', T12D: 'HUONG', RT: 'HUONG', RT12: 'HUONG', P: 'HUONG', NB: 'HUONG', NBL: 'HUONG', L: 'HUONG', LK: 'HUONG', LT: 'HUONG', LLK: 'HUONG', H: 'HUONG', CT: 'HUONG', PT: 'HUONG', PC: 'HUONG', 'Ô': 'BHXH', 'CÔ': 'BHXH', HS: 'BHXH', O: 'TRU', KL: 'TRU' },
             loaiBHXH: { 'Ô': 'OM', 'CÔ': 'OM', HS: 'THAISAN' },
+            // Có tính các phụ cấp này không (từng người thì nhập hệ số trong hồ sơ, để trống/0 = không có)
+            tinhTrachNhiem: true, tinhDocHai: true, tinhKhuVuc: true,
             tyLeBH: 10.5, nguongKhongDongBH: 14, congDoan: false, tyLeCongDoan: 1,   // công đoàn: mặc định KHÔNG trừ; tích trong Quy tắc thì trừ
             bhxhOm: 75, bhxhThaiSan: 100, bhxhChia: 24,
             // Tiền trực lấy từ Phiếu bồi dưỡng trực (congtruc.html) đã được TCKT chốt
@@ -564,7 +569,9 @@
             const c = {
                 luong: hsl * LCS * pt / 100, chucVu: pccv * LCS, vuotKhung: vkHs * LCS, baoLuu: bl * LCS,
                 uuDai: (hsl * pt / 100 + pccv + vkHs) * LCS * (+hs.PC_UuDaiNghe || 0) / 100,
-                trachNhiem: (+hs.PC_TrachNhiem || 0) * LCS, docHai: (+hs.PC_DocHai || 0) * LCS, khuVuc: (+hs.PC_KhuVuc || 0) * LCS
+                trachNhiem: R.tinhTrachNhiem === false ? 0 : (+hs.PC_TrachNhiem || 0) * LCS,
+                docHai: R.tinhDocHai === false ? 0 : (+hs.PC_DocHai || 0) * LCS,
+                khuVuc: R.tinhKhuVuc === false ? 0 : (+hs.PC_KhuVuc || 0) * LCS
             };
             const theoLuong = Object.values(c).reduce((s, v) => s + v, 0);
             const pcKhac = +hs.PC_Khac || 0;
@@ -656,6 +663,7 @@
             return {
                 MaNV: u.MaNV, HoTen: u.HoTen, DonVi: dv.ten, DonViKey: dv.key, KhoaChamCong: cc ? [...cc.khoa].join(', ') : '',
                 ChucVu: cvObj && cvObj.MaChucVu !== 'KHONG' ? cvObj.TenChucVu : '', ChucDanh: (findCD(hs.MaCDNN) || {}).TenCDNN || '',
+                HS_TN: R.tinhTrachNhiem === false ? 0 : +hs.PC_TrachNhiem || 0, HS_DH: R.tinhDocHai === false ? 0 : +hs.PC_DocHai || 0, HS_KV: R.tinhKhuVuc === false ? 0 : +hs.PC_KhuVuc || 0,
                 HSL: hsl, PCCV: pccv, VK: +hs.PC_VuotKhung || 0, UuDai: +hs.PC_UuDaiNghe || 0, LCS, ...Object.fromEntries(Object.entries(c).map(([k, v]) => ['c_' + k, r0(v)])),
                 TuNgay: ymd(from).split('-').reverse().join('/'), DenNgay: ymd(to).split('-').reverse().join('/'),
                 TheoLuong: r0(theoLuong), PCKhac: r0(pcKhacThuc), Chuan: chuan, ChuanCaNhan: chuanCaNhan, NgoaiThoiGian: ngoaiThoiGian, CongHuong: congHuong,
@@ -819,22 +827,23 @@
             const sum = k => list.reduce((s, r) => s + (+r[k] || 0), 0);
             const card = (label, val, cls, icon) => `<div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm"><div class="text-xs text-slate-500 flex items-center"><i data-lucide="${icon}" class="w-4 h-4 mr-1"></i>${label}</div><div class="text-lg font-bold ${cls} mt-1">${val}</div></div>`;
             $('cards').innerHTML = card('Số người', list.length, 'text-slate-800', 'users') + card('Tổng thu nhập', money(sum('TongThuNhap')) + ' đ', 'text-slate-800', 'wallet')
+                + card('PC trách nhiệm · độc hại · khu vực', `<span class="text-sm">${money(sum('c_trachNhiem'))} · ${money(sum('c_docHai'))} · ${money(sum('c_khuVuc'))}</span>`, 'text-sky-700', 'layers')
                 + card('Trừ ngày nghỉ', money(sum('TienTru') + sum('TienBHXH') + sum('TienNgoai')) + ' đ', 'text-red-600', 'minus-circle')
                 + card('BH + công đoàn', money(sum('BaoHiem') + sum('CongDoan')) + ' đ', 'text-orange-600', 'shield')
                 + card('Tổng thực lĩnh', money(sum('ThucLinh')) + ' đ', 'text-emerald-700', 'banknote');
 
             const tb = $('luong-tbody');
-            if (!list.length) { tb.innerHTML = '<tr><td colspan="19" class="p-8 text-center text-slate-400 italic">Không có nhân viên.</td></tr>'; icons(); return; }
+            if (!list.length) { tb.innerHTML = '<tr><td colspan="22" class="p-8 text-center text-slate-400 italic">Không có nhân viên.</td></tr>'; icons(); return; }
             let html = '', last = null, stt = 0, grp = [];
             const subtotal = (rows, label) => {
                 const s = k => money(rows.reduce((a, r) => a + (+r[k] || 0), 0));
-                return `<tr class="bg-slate-50 font-semibold text-slate-700"><td></td><td>${label}</td><td></td><td></td><td class="num">${s('TheoLuong')}</td><td></td><td></td><td></td><td></td><td class="num text-red-600">${money(rows.reduce((a, r) => a + r.TienTru + r.TienBHXH + r.TienNgoai, 0))}</td><td class="num">${s('TienTruc')}</td><td class="num">${s('TienAn')}</td><td class="num">${s('TruyLinh')}</td><td class="num">${s('TongThuNhap')}</td><td class="num">${s('BaoHiem')}</td><td class="num">${s('CongDoan')}</td><td class="num">${s('KhauTru')}</td><td class="num text-emerald-700">${s('ThucLinh')}</td><td></td></tr>`;
+                return `<tr class="bg-slate-50 font-semibold text-slate-700"><td></td><td>${label}</td><td></td><td></td><td class="num">${s('c_trachNhiem')}</td><td class="num">${s('c_docHai')}</td><td class="num">${s('c_khuVuc')}</td><td class="num">${s('TheoLuong')}</td><td></td><td></td><td></td><td></td><td class="num text-red-600">${money(rows.reduce((a, r) => a + r.TienTru + r.TienBHXH + r.TienNgoai, 0))}</td><td class="num">${s('TienTruc')}</td><td class="num">${s('TienAn')}</td><td class="num">${s('TruyLinh')}</td><td class="num">${s('TongThuNhap')}</td><td class="num">${s('BaoHiem')}</td><td class="num">${s('CongDoan')}</td><td class="num">${s('KhauTru')}</td><td class="num text-emerald-700">${s('ThucLinh')}</td><td></td></tr>`;
             };
             list.forEach(r => {
                 if (r.DonViKey !== last) {
                     if (grp.length) html += subtotal(grp, 'Cộng đơn vị');
                     grp = []; last = r.DonViKey;
-                    html += `<tr class="bg-slate-200/70"><td colspan="19" class="font-bold text-slate-700 uppercase text-[11px]">${esc(r.DonVi)}</td></tr>`;
+                    html += `<tr class="bg-slate-200/70"><td colspan="22" class="font-bold text-slate-700 uppercase text-[11px]">${esc(r.DonVi)}</td></tr>`;
                 }
                 grp.push(r); stt++;
                 const warn = r.CanhBao.length ? `<div class="text-[10px] text-orange-600">${r.CanhBao.map(esc).join('<br>')}</div>` : '';
@@ -843,6 +852,7 @@
                     <td>${stt}</td>
                     <td><button onclick="openPhieu('${esc(r.MaNV)}')" class="text-left hover:text-medical-700"><div class="font-semibold">${esc(r.HoTen)}</div><div class="text-[10px] text-slate-500">${esc(r.ChucVu || r.ChucDanh || '')}</div></button></td>
                     <td class="num">${r.HSL ? r.HSL.toFixed(2) : '<span class="text-red-500">—</span>'}</td><td class="num">${r.PCCV || ''}</td>
+                    ${[['c_trachNhiem', 'HS_TN'], ['c_docHai', 'HS_DH'], ['c_khuVuc', 'HS_KV']].map(([k, h]) => `<td class="num">${r[k] ? money(r[k]) + `<div class="text-[10px] text-slate-500">HS ${r[h]}</div>` : ''}</td>`).join('')}
                     <td class="num">${money(r.TheoLuong)}</td><td class="num">${fmtN(r.ChuanCaNhan)}${r.ChuanCaNhan !== r.Chuan ? '/' + fmtN(r.Chuan) : ''}</td><td class="num">${fmtN(r.CongHuong)}</td>
                     <td class="num ${r.NTru ? 'text-red-600 font-bold' : ''}">${r.NTru ? fmtN(r.NTru) : ''}</td><td class="num ${r.NBHXH ? 'text-orange-600 font-bold' : ''}">${r.NBHXH ? fmtN(r.NBHXH) : ''}</td>
                     <td class="num text-red-600">${(r.TienTru + r.TienBHXH + r.TienNgoai) ? money(r.TienTru + r.TienBHXH + r.TienNgoai) : ''}</td>
@@ -882,8 +892,10 @@
                     ${row('2. Phụ cấp chức vụ', money(r.c_chucVu))}
                     ${row('3. Thâm niên vượt khung + bảo lưu', money(r.c_vuotKhung + r.c_baoLuu))}
                     ${row(`4. Ưu đãi nghề (${r.UuDai}%)`, money(r.c_uuDai))}
-                    ${row('5. Trách nhiệm + độc hại + khu vực', money(r.c_trachNhiem + r.c_docHai + r.c_khuVuc))}
-                    ${row('6. Phụ cấp khác', money(r.PCKhac))}
+                    ${row(`5. Phụ cấp trách nhiệm (HS ${r.HS_TN || 0})`, money(r.c_trachNhiem))}
+                    ${row(`6. Phụ cấp độc hại (HS ${r.HS_DH || 0})`, money(r.c_docHai))}
+                    ${row(`7. Phụ cấp khu vực (HS ${r.HS_KV || 0})`, money(r.c_khuVuc))}
+                    ${row('8. Phụ cấp khác', money(r.PCKhac))}
                     ${row('Cộng lương và phụ cấp theo lương', money(r.TheoLuong + r.PCKhac), 'font-semibold border-t')}
                     ${row(`Số ngày của tháng / ngày trong thời gian làm việc`, `${fmtN(r.Chuan)} / ${fmtN(r.ChuanCaNhan)} ngày`)}
                     ${row(`Lương 1 ngày (= lương tháng ÷ ${fmtN(r.Chuan)} ngày)`, money(r.LuongNgay))}
@@ -980,6 +992,11 @@
                     <div><label class="block text-xs font-medium text-slate-600 mb-1">BHXH ước tính: ốm % / thai sản % / chia số ngày</label>
                         <div class="flex gap-1"><input id="r-bhxhOm" type="number" value="${R.bhxhOm}" class="w-1/3 ${inp}"><input id="r-bhxhThaiSan" type="number" value="${R.bhxhThaiSan}" class="w-1/3 ${inp}"><input id="r-bhxhChia" type="number" value="${R.bhxhChia}" class="w-1/3 ${inp}"></div></div>
                 </div>
+                <div class="mb-5 p-3 bg-slate-50 rounded-lg border"><div class="text-xs font-medium text-slate-600 mb-2">Phụ cấp tính vào lương (mức của từng người nhập ở hồ sơ nhân viên: hệ số, để trống hoặc 0 = không có)</div>
+                    <div class="flex flex-wrap gap-5 text-sm">
+                        <label class="flex items-center gap-1.5"><input id="r-tinhTrachNhiem" type="checkbox" ${R.tinhTrachNhiem !== false ? 'checked' : ''}> Phụ cấp trách nhiệm</label>
+                        <label class="flex items-center gap-1.5"><input id="r-tinhDocHai" type="checkbox" ${R.tinhDocHai !== false ? 'checked' : ''}> Phụ cấp độc hại</label>
+                        <label class="flex items-center gap-1.5"><input id="r-tinhKhuVuc" type="checkbox" ${R.tinhKhuVuc !== false ? 'checked' : ''}> Phụ cấp khu vực</label></div></div>
                 <h4 class="text-xs font-bold text-slate-500 uppercase mb-2">Xử lý từng ký hiệu chấm công (bản 1/2 ngày tự tính bằng nửa)</h4>
                 <div class="border rounded-lg overflow-hidden mb-5"><table class="w-full text-sm"><thead class="bg-slate-50 text-xs text-slate-600"><tr><th class="p-2 text-left w-20">Ký hiệu</th><th class="p-2 text-left">Ý nghĩa</th><th class="p-2 text-left w-72">Cách tính lương</th><th class="p-2 text-left w-32">Loại BHXH</th></tr></thead><tbody>
                 ${SYMBOLS.map(([k, t]) => `<tr class="border-t"><td class="p-2 font-bold">${esc(k)}</td><td class="p-2">${esc(t)}</td>
@@ -1006,6 +1023,7 @@
             document.querySelectorAll('[data-sym]').forEach(s => R.kyHieu[s.dataset.sym] = s.value);
             document.querySelectorAll('[data-bh]').forEach(s => R.loaiBHXH[s.dataset.bh] = s.value);
             R.tienAn = +$('r-tienAn').value || 0; R.nguonTienAn = $('r-nguonTienAn').value;
+            R.tinhTrachNhiem = $('r-tinhTrachNhiem').checked; R.tinhDocHai = $('r-tinhDocHai').checked; R.tinhKhuVuc = $('r-tinhKhuVuc').checked;
             return R;
         }
         async function saveRules() {
@@ -1067,7 +1085,7 @@
             const hsl = +hs.HeSoLuong || 0, pt = (hs.PhanTramHuong === null || hs.PhanTramHuong === undefined || hs.PhanTramHuong === '') ? 100 : +hs.PhanTramHuong;
             const vk = +hs.PC_VuotKhung || 0, vkHs = hsl * vk / 100, bl = +hs.HeSoChenhLechBaoLuu || 0, pccv = +r.PCCV || 0;
             const ud = +hs.PC_UuDaiNghe || 0, udHs = (hsl * pt / 100 + pccv + vkHs) * ud / 100;
-            const dh = +hs.PC_DocHai || 0, tn = +hs.PC_TrachNhiem || 0, kv = +hs.PC_KhuVuc || 0;
+            const dh = r.HS_DH || 0, tn = r.HS_TN || 0, kv = r.HS_KV || 0;
             const cd = findCD(hs.MaCDNN) || {}, cv = findCV(hs.MaChucVu);
             const tdo = hs.ChucDanhLuong || [hs.MaTrinhDo || cd.TenCDNN || '', cv && cv.MaChucVu !== 'KHONG' ? vietTat(cv.TenChucVu) : ''].filter(Boolean).join('-');
             const congHs = hsl * pt / 100 + bl + vkHs + pccv + dh + tn + udHs + kv;
@@ -1156,13 +1174,13 @@
             const list = visibleRows(); if (!list.length) return showToast('Chưa có dữ liệu lương.', 'warning');
             const m = +$('sel-month').value, y = +$('sel-year').value;
             const H = ['STT', 'Mã NV', 'Họ và tên', 'Đơn vị', 'Chức vụ', 'Chức danh', 'Hệ số lương', 'PC chức vụ', 'Vượt khung %', 'Ưu đãi nghề %',
-                'Lương hệ số', 'PC chức vụ (đ)', 'Vượt khung + bảo lưu', 'Ưu đãi nghề', 'TN + độc hại + KV', 'PC khác', 'Cộng lương & PC',
+                'Lương hệ số', 'PC chức vụ (đ)', 'Vượt khung + bảo lưu', 'Ưu đãi nghề', 'PC trách nhiệm', 'PC độc hại', 'PC khu vực', 'PC khác', 'Cộng lương & PC',
                 'Số ngày tháng', 'Ngày làm việc', 'Công hưởng lương', 'Ngày nghỉ KL/không LD', 'Ngày ốm/thai sản', 'Tiền trừ ngày nghỉ', 'Tiền trực', 'Tiền ăn', 'Truy lĩnh/Thưởng',
                 'Tổng thu nhập', 'BHXH,YT,TN (NLĐ)', 'Công đoàn', 'Khấu trừ khác', 'THỰC LĨNH', 'BHXH chi trả (ước tính)', 'Ký nhận', 'Ghi chú'];
             const aoa = [[`BẢNG THANH TOÁN TIỀN LƯƠNG THÁNG ${String(m).padStart(2, '0')}/${y}`], ['BỆNH VIỆN ĐA KHOA KHU VỰC CẦU NGANG'], [`Lương cơ sở: ${money(+DB.cfg.LuongCoSo)} đ · Trạng thái: ${isLocked() ? 'Đã chốt' : 'Nháp'}`], [], H];
-            const moneyIdx = [10, 11, 12, 13, 14, 15, 16, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31];
+            const moneyIdx = [10, 11, 12, 13, 14, 15, 16, 17, 18, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33];
             const line = (r, i) => [i, r.MaNV, r.HoTen, r.DonVi, r.ChucVu, r.ChucDanh, r.HSL, r.PCCV, r.VK, r.UuDai,
-                r.c_luong, r.c_chucVu, r.c_vuotKhung + r.c_baoLuu, r.c_uuDai, r.c_trachNhiem + r.c_docHai + r.c_khuVuc, r.PCKhac, r.TheoLuong + r.PCKhac,
+                r.c_luong, r.c_chucVu, r.c_vuotKhung + r.c_baoLuu, r.c_uuDai, r.c_trachNhiem, r.c_docHai, r.c_khuVuc, r.PCKhac, r.TheoLuong + r.PCKhac,
                 r.Chuan, r.ChuanCaNhan, r.CongHuong, r.NTru, r.NBHXH, r.TienTru + r.TienBHXH + r.TienNgoai, r.TienTruc, r.TienAn || 0, r.TruyLinh,
                 r.TongThuNhap, r.BaoHiem, r.CongDoan, r.KhauTru, r.ThucLinh, r.BHXHUocTinh, '', [r.GhiChuTay, ...r.CanhBao].filter(Boolean).join('; ')];
             const sumLine = (rows, label) => { const l = new Array(H.length).fill(''); l[2] = label; moneyIdx.forEach(ix => { l[ix] = rows.reduce((s, r, k) => s + (+line(r, 0)[ix] || 0), 0); }); return l; };
@@ -1174,7 +1192,7 @@
             if (grp.length) aoa.push(sumLine(grp, 'Cộng ' + grp[0].DonVi));
             aoa.push(sumLine(list, 'TỔNG CỘNG TOÀN VIỆN'));
             aoa.push([], ['', '', 'Người lập biểu', '', '', 'Kế toán trưởng', '', '', '', 'Thủ trưởng đơn vị']);
-            const ws1 = sheetFromAoa(aoa, [5, 11, 24, 22, 16, 20, 8, 7, 7, 7, 12, 11, 11, 11, 11, 10, 13, 7, 7, 7, 8, 8, 12, 10, 10, 11, 13, 12, 9, 10, 13, 12, 10, 40], moneyIdx, 4);
+            const ws1 = sheetFromAoa(aoa, [5, 11, 24, 22, 16, 20, 8, 7, 7, 7, 12, 11, 11, 11, 11, 11, 11, 10, 13, 7, 7, 7, 8, 8, 12, 10, 10, 11, 13, 12, 9, 10, 13, 12, 10, 40], moneyIdx, 4);
             ws1['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 12 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 12 } }];
 
             // Sheet 2: tổng hợp theo đơn vị
@@ -1209,7 +1227,7 @@
                 ['Khoản', 'Số tiền (đ)'],
                 ['Hệ số lương / PC chức vụ / Vượt khung %', `${r.HSL} / ${r.PCCV} / ${r.VK}`], ['Lương cơ sở', r.LCS],
                 ['1. Lương theo hệ số', r.c_luong], ['2. Phụ cấp chức vụ', r.c_chucVu], ['3. Vượt khung + bảo lưu', r.c_vuotKhung + r.c_baoLuu],
-                [`4. Ưu đãi nghề (${r.UuDai}%)`, r.c_uuDai], ['5. Trách nhiệm + độc hại + khu vực', r.c_trachNhiem + r.c_docHai + r.c_khuVuc], ['6. Phụ cấp khác', r.PCKhac],
+                [`4. Ưu đãi nghề (${r.UuDai}%)`, r.c_uuDai], [`5. Phụ cấp trách nhiệm (HS ${r.HS_TN || 0})`, r.c_trachNhiem], [`6. Phụ cấp độc hại (HS ${r.HS_DH || 0})`, r.c_docHai], [`7. Phụ cấp khu vực (HS ${r.HS_KV || 0})`, r.c_khuVuc], ['8. Phụ cấp khác', r.PCKhac],
                 ['Cộng lương và phụ cấp', r.TheoLuong + r.PCKhac], ['Số ngày tháng / ngày làm việc', `${r.Chuan} / ${r.ChuanCaNhan}`], ['Lương 1 ngày', r.LuongNgay],
                 [`(−) Ngoài thời gian làm việc (${r.NgoaiThoiGian} ngày)`, -r.TienNgoai], [`(−) Nghỉ không lương / không lý do (${r.NTru} ngày)`, -r.TienTru],
                 [`(−) Nghỉ ốm / thai sản BHXH trả (${r.NBHXH} ngày)`, -r.TienBHXH], [`(+) Tiền trực theo phiếu đã chốt (${r.DemTruc || 0} đêm)`, r.TienTruc], ...(r.ChiTietTruc || []).map(c => [`     ${c.khoa} · ${c.loai} · ${c.nhom}: ${c.dem} × ${c.gia}`, c.dem * c.gia]),
