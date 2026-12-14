@@ -382,10 +382,11 @@
         ];
         const XU_LY = { HUONG: 'Hưởng lương', TRU: 'Trừ lương', BHXH: 'BHXH chi trả (BV không trả lương)' };
         const DEFAULT_RULES = {
-            congChuan: 'T2-T6', congCoDinh: 22,
+            // Lương 1 ngày = tổng lương tháng ÷ số ngày của tháng (theo lịch), KHÔNG theo ngày công
+            congChuan: 'NGAY_THANG', congCoDinh: 22, quyTacV: 3,
             kyHieu: { '+': 'HUONG', '-': 'HUONG', T24: 'HUONG', T12N: 'HUONG', T12D: 'HUONG', RT: 'HUONG', RT12: 'HUONG', P: 'HUONG', NB: 'HUONG', NBL: 'HUONG', L: 'HUONG', LK: 'HUONG', LT: 'HUONG', LLK: 'HUONG', H: 'HUONG', CT: 'HUONG', PT: 'HUONG', PC: 'HUONG', 'Ô': 'BHXH', 'CÔ': 'BHXH', HS: 'BHXH', O: 'TRU', KL: 'TRU' },
             loaiBHXH: { 'Ô': 'OM', 'CÔ': 'OM', HS: 'THAISAN' },
-            tyLeBH: 10.5, nguongKhongDongBH: 14, congDoan: true, tyLeCongDoan: 1,
+            tyLeBH: 10.5, nguongKhongDongBH: 14, congDoan: false, tyLeCongDoan: 1,   // công đoàn: mặc định KHÔNG trừ; tích trong Quy tắc thì trừ
             bhxhOm: 75, bhxhThaiSan: 100, bhxhChia: 24,
             // Tiền trực lấy từ Phiếu bồi dưỡng trực (congtruc.html) đã được TCKT chốt
             tienAn: 0,                // đồng / 1 ngày trực
@@ -428,7 +429,13 @@
         }
         function mergeRules(r) {
             const d = JSON.parse(JSON.stringify(DEFAULT_RULES));
-            return { ...d, ...r, kyHieu: { ...d.kyHieu, ...(r.kyHieu || {}) }, loaiBHXH: { ...d.loaiBHXH, ...(r.loaiBHXH || {}) } };
+            const out = { ...d, ...r, kyHieu: { ...d.kyHieu, ...(r.kyHieu || {}) }, loaiBHXH: { ...d.loaiBHXH, ...(r.loaiBHXH || {}) } };
+            // Quy tắc đã lưu từ bản cũ (chia theo ngày công) -> chuyển sang chia theo số ngày của tháng
+            if ((+r.quyTacV || 1) < 2) out.congChuan = 'NGAY_THANG';
+            // Quy tắc lưu trước khi đổi sang "mặc định không trừ công đoàn"
+            if ((+r.quyTacV || 1) < 3) out.congDoan = false;
+            out.quyTacV = 3;
+            return out;
         }
 
         // =====================================================================
@@ -507,6 +514,11 @@
         function workDays(y, m, from, to) {
             // Ngày công chuẩn trong khoảng [from, to] của tháng m/y
             const R = DB.rules; const n = new Date(y, m, 0).getDate();
+            if (R.congChuan === 'NGAY_THANG') {
+                // Số ngày theo lịch (kể cả T7, CN, lễ) trong khoảng [from, to]
+                let c = 0; for (let d = 1; d <= n; d++) { const dt = new Date(y, m - 1, d); if (dt >= from && dt <= to) c++; }
+                return c;
+            }
             if (R.congChuan === 'CO_DINH') {
                 let inRange = 0; for (let d = 1; d <= n; d++) { const dt = new Date(y, m - 1, d); if (dt >= from && dt <= to) inRange++; }
                 return R.congCoDinh * inRange / n;
@@ -589,6 +601,28 @@
                         if (b === 'T12N' || b === 'T12D') truc.T12++;
                     });
                 }
+                // T7, CN, ngày lễ KHÔNG đánh ký hiệu: mặc định vẫn hưởng lương.
+                // Ngoại lệ: nằm giữa chuỗi nghỉ liên tục cùng loại không hưởng lương (vd: HS ... HS) thì tính là ngày nghỉ đó.
+                const loaiNgay = d => {   // ký hiệu nghỉ duy nhất của ngày d nếu cả ngày là nghỉ không hưởng lương, ngược lại null
+                    const raw = cc.days[d]; if (!raw) return undefined;
+                    const syms = parseShifts(raw).map(baseSym);
+                    if (!syms.length || syms.some(b => !R.kyHieu[b] || R.kyHieu[b] === 'HUONG')) return null;
+                    return syms.every(b => b === syms[0]) ? syms[0] : null;
+                };
+                for (let d = 1; d <= n; d++) {
+                    if (cc.days[d]) continue;
+                    const ds = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, w = new Date(y, m - 1, d).getDay();
+                    if (!(w === 0 || w === 6 || isLe(ds))) continue;
+                    let p = d - 1; while (p >= 1 && !cc.days[p]) p--;
+                    let q = d + 1; while (q <= n && !cc.days[q]) q++;
+                    const a = p >= 1 ? loaiNgay(p) : 'BIEN', b = q <= n ? loaiNgay(q) : 'BIEN';
+                    const loai = (a !== 'BIEN' && a) || (b !== 'BIEN' && b);
+                    if (!loai || (a !== 'BIEN' && a !== loai) || (b !== 'BIEN' && b !== loai)) continue;
+                    const xl = R.kyHieu[loai], nhan = `${d}/${m} (${loai}, ${w === 0 ? 'CN' : w === 6 ? 'T7' : 'lễ'} giữa chuỗi nghỉ)`;
+                    dem[loai] = (dem[loai] || 0) + 1;
+                    if (xl === 'TRU') { nTru += 1; ngayTru.push(nhan); }
+                    else if (xl === 'BHXH') { nBHXH += 1; ngayBHXH.push(nhan); if (R.loaiBHXH[loai] === 'THAISAN') nThaiSan += 1; else nOm += 1; }
+                }
                 if (laKyHieu.size) notes.push('Ký hiệu chưa có quy tắc: ' + [...laKyHieu].join(', '));
             }
 
@@ -623,6 +657,7 @@
                 MaNV: u.MaNV, HoTen: u.HoTen, DonVi: dv.ten, DonViKey: dv.key, KhoaChamCong: cc ? [...cc.khoa].join(', ') : '',
                 ChucVu: cvObj && cvObj.MaChucVu !== 'KHONG' ? cvObj.TenChucVu : '', ChucDanh: (findCD(hs.MaCDNN) || {}).TenCDNN || '',
                 HSL: hsl, PCCV: pccv, VK: +hs.PC_VuotKhung || 0, UuDai: +hs.PC_UuDaiNghe || 0, LCS, ...Object.fromEntries(Object.entries(c).map(([k, v]) => ['c_' + k, r0(v)])),
+                TuNgay: ymd(from).split('-').reverse().join('/'), DenNgay: ymd(to).split('-').reverse().join('/'),
                 TheoLuong: r0(theoLuong), PCKhac: r0(pcKhacThuc), Chuan: chuan, ChuanCaNhan: chuanCaNhan, NgoaiThoiGian: ngoaiThoiGian, CongHuong: congHuong,
                 NTru: nTru, NBHXH: nBHXH, NOm: nOm, NThaiSan: nThaiSan, LuongNgay: r0(luongNgay),
                 TienNgoai: r0(tienNgoai), TienTru: r0(tienTru), TienBHXH: r0(tienBHXH), Truc: truc, TienTruc: r0(tienTruc), DemTruc: tp.dem, ChiTietTruc: tp.chiTiet, SoNgayAn: soNgayAn, DonGiaAn: +R.tienAn || 0, TienAn: r0(tienAn),
@@ -850,8 +885,8 @@
                     ${row('5. Trách nhiệm + độc hại + khu vực', money(r.c_trachNhiem + r.c_docHai + r.c_khuVuc))}
                     ${row('6. Phụ cấp khác', money(r.PCKhac))}
                     ${row('Cộng lương và phụ cấp theo lương', money(r.TheoLuong + r.PCKhac), 'font-semibold border-t')}
-                    ${row(`Công chuẩn tháng / công của người này`, `${fmtN(r.Chuan)} / ${fmtN(r.ChuanCaNhan)} ngày`)}
-                    ${row(`Lương 1 ngày công`, money(r.LuongNgay))}
+                    ${row(`Số ngày của tháng / ngày trong thời gian làm việc`, `${fmtN(r.Chuan)} / ${fmtN(r.ChuanCaNhan)} ngày`)}
+                    ${row(`Lương 1 ngày (= lương tháng ÷ ${fmtN(r.Chuan)} ngày)`, money(r.LuongNgay))}
                     ${r.TienNgoai ? row(`(−) Ngoài thời gian làm việc (${fmtN(r.NgoaiThoiGian)} ngày)`, '− ' + money(r.TienNgoai), 'text-red-600') : ''}
                     ${row(`(−) Nghỉ không lương / không lý do (${fmtN(r.NTru)} ngày)`, r.TienTru ? '− ' + money(r.TienTru) : '0', r.TienTru ? 'text-red-600' : '')}
                     ${row(`(−) Nghỉ ốm / thai sản, BHXH chi trả (${fmtN(r.NBHXH)} ngày)`, r.TienBHXH ? '− ' + money(r.TienBHXH) : '0', r.TienBHXH ? 'text-orange-600' : '')}
@@ -931,8 +966,9 @@
             const R = DB.rules, inp = 'px-2 py-1.5 border border-slate-300 rounded text-sm';
             $('rules-body').innerHTML = `
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
-                    <div><label class="block text-xs font-medium text-slate-600 mb-1">Ngày công chuẩn của tháng</label>
+                    <div><label class="block text-xs font-medium text-slate-600 mb-1">Chia lương 1 ngày theo</label>
                         <select id="r-congChuan" class="w-full ${inp}">
+                            <option value="NGAY_THANG" ${R.congChuan === 'NGAY_THANG' ? 'selected' : ''}>Số ngày của tháng (28–31 ngày, theo quy định)</option>
                             <option value="T2-T6" ${R.congChuan === 'T2-T6' ? 'selected' : ''}>Số ngày Thứ 2 – Thứ 6 trong tháng</option>
                             <option value="T2-T7" ${R.congChuan === 'T2-T7' ? 'selected' : ''}>Số ngày Thứ 2 – Thứ 7 trong tháng</option>
                             <option value="CO_DINH" ${R.congChuan === 'CO_DINH' ? 'selected' : ''}>Cố định</option></select></div>
@@ -959,7 +995,7 @@
                             <option value="PHIEU" ${R.nguonTienAn !== 'CHAMCONG' ? 'selected' : ''}>Số đêm trực trên phiếu bồi dưỡng đã chốt</option>
                             <option value="CHAMCONG" ${R.nguonTienAn === 'CHAMCONG' ? 'selected' : ''}>Số ca trực T24 + T12 trên bảng chấm công</option></select></div>
                 </div>
-                <p class="text-xs text-slate-500 mt-4">Lương 1 ngày = (lương + các phụ cấp theo lương) ÷ ngày công chuẩn. Ngày "Trừ lương" và "BHXH chi trả" đều bị trừ khỏi lương bệnh viện trả. Phần BHXH chi trả chỉ hiện để tham khảo trên phiếu lương.</p>`;
+                <p class="text-xs text-slate-500 mt-4">Lương 1 ngày = (hệ số × lương cơ sở, gồm lương và các phụ cấp theo lương) ÷ số ngày của tháng (theo lịch). Lương không tính theo ngày công: chỉ trừ những ngày nghỉ. Ngày "Trừ lương" và "BHXH chi trả" đều bị trừ khỏi lương bệnh viện trả. Phần BHXH chi trả chỉ hiện để tham khảo trên phiếu lương.</p>`;
             $('rules-modal').classList.remove('hidden'); icons();
         }
         function readRules() {
@@ -994,12 +1030,134 @@
             for (let R = headerRow + 1; R <= range.e.r; R++) moneyCols.forEach(C => { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && typeof c.v === 'number') c.z = '#,##0'; });
             return ws;
         }
+        // ---------------------------------------------------------------------
+        // MẪU C02-HD (giống file Excel của phòng TCKT): sheet "Bệnh viện", mỗi ngân hàng 1 sheet,
+        // sheet "ốm" cho người hưởng không trọn tháng (+ tách theo ngân hàng)
+        // ---------------------------------------------------------------------
+        function docSo(so) {
+            so = Math.round(Math.abs(+so || 0)); if (!so) return 'Không đồng';
+            const cs = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
+            const ba = (n, day) => {   // đọc 3 chữ số; day = nhóm không đứng đầu (phải đọc đủ "không trăm", "lẻ")
+                const tr = Math.floor(n / 100), ch = Math.floor(n % 100 / 10), dv = n % 10, o = [];
+                if (day || tr) o.push(cs[tr] + ' trăm');
+                if (ch > 1) o.push(cs[ch] + ' mươi'); else if (ch === 1) o.push('mười'); else if ((day || tr) && dv) o.push('lẻ');
+                if (dv) o.push(ch > 1 && dv === 1 ? 'mốt' : ch >= 1 && dv === 5 ? 'lăm' : cs[dv]);
+                return o.join(' ');
+            };
+            const donVi = ['', 'nghìn', 'triệu', 'tỷ', 'nghìn tỷ', 'triệu tỷ'], nhom = [];
+            let n = so; while (n > 0) { nhom.push(n % 1000); n = Math.floor(n / 1000); }
+            const out = [];
+            for (let i = nhom.length - 1; i >= 0; i--) {
+                if (!nhom[i]) continue;
+                out.push(ba(nhom[i], i < nhom.length - 1) + (donVi[i] ? ' ' + donVi[i] : ''));
+            }
+            const t = out.join(' ').trim();
+            return t.charAt(0).toUpperCase() + t.slice(1) + ' đồng chẵn.';
+        }
+        function tenNganHang(hs) {
+            const t = String(hs.NganHang || '').trim(); if (!t) return 'Chưa có NH';
+            const f = foldVN(t);
+            if (f.startsWith('agribank') || f.includes('nong nghiep')) return 'AGRI';
+            if (f.startsWith('bidv') || f.includes('dau tu va phat trien')) return 'BIDV';
+            return t.split(/\s+-\s+|\s+/)[0].replace(/[\[\]\:\*\?\/\\]/g, '').slice(0, 20) || 'Khác';
+        }
+        function vietTat(t) { return String(t || '').split(/\s+/).filter(Boolean).map(w => w[0].toUpperCase()).join('').replace(/Đ/g, 'Đ'); }
+        function dongC02(r) {
+            const hs = DB.hoso[r.MaNV] || {}, LCS = r.LCS || 0;
+            const hsl = +hs.HeSoLuong || 0, pt = (hs.PhanTramHuong === null || hs.PhanTramHuong === undefined || hs.PhanTramHuong === '') ? 100 : +hs.PhanTramHuong;
+            const vk = +hs.PC_VuotKhung || 0, vkHs = hsl * vk / 100, bl = +hs.HeSoChenhLechBaoLuu || 0, pccv = +r.PCCV || 0;
+            const ud = +hs.PC_UuDaiNghe || 0, udHs = (hsl * pt / 100 + pccv + vkHs) * ud / 100;
+            const dh = +hs.PC_DocHai || 0, tn = +hs.PC_TrachNhiem || 0, kv = +hs.PC_KhuVuc || 0;
+            const cd = findCD(hs.MaCDNN) || {}, cv = findCV(hs.MaChucVu);
+            const tdo = hs.ChucDanhLuong || [hs.MaTrinhDo || cd.TenCDNN || '', cv && cv.MaChucVu !== 'KHONG' ? vietTat(cv.TenChucVu) : ''].filter(Boolean).join('-');
+            const congHs = hsl * pt / 100 + bl + vkHs + pccv + dh + tn + udHs + kv;
+            const coBH = r.BaoHiem > 0, base = r.LuongDongBH || 0;
+            const bhyt = coBH ? r0(base * 0.015) : 0, bhxh = coBH ? r0(base * 0.08) : 0, bhtn = coBH ? r0(base * 0.01) : 0;
+            const nghi = (r.TienTru || 0) + (r.TienBHXH || 0) + (r.TienNgoai || 0);
+            const ngayHuong = Math.max(0, (r.Chuan || 0) - (r.NTru || 0) - (r.NBHXH || 0) - (r.NgoaiThoiGian || 0));
+            return { r, hs, tdo, maNgach: cd.MaSo || '', hsl, bl, vk, vkHs, pccv, dh, tn, ud, udHs, kv, congHs, congTien: r0(congHs * LCS),
+                bhyt, bhxh, bhtn, congDoan: r.CongDoan || 0, nghi, ngayHuong, nh: tenNganHang(hs) };
+        }
+        function sheetC02(ds, m, y, loai) {
+            // loai: 'BV' (trọn tháng; người nghỉ chỉ hiện hệ số) | 'OM' (hưởng không trọn tháng)
+            const LCS = +DB.cfg.LuongCoSo || 0, mm = String(m).padStart(2, '0'), om = loai === 'OM';
+            const H1 = ['Số TT', 'Họ và Tên', 'Chức vụ và trình độ chuyên môn', 'Mã ngạch lương', 'Hệ số lương', 'Hệ số chênh lệch bảo lưu', 'Thâm niên vượt khung', '',
+                'Hệ số phụ cấp chức vụ', 'Hệ số phụ cấp độc hại', 'Hệ số phụ cấp trách nhiệm', 'Hệ số phụ cấp ưu đãi', '', 'Cộng hệ số',
+                ...(om ? ['Thời gian được hưởng'] : []), 'Cộng tiền lương', 'Các khoản trừ vào lương', '', '', 'Tổng các khoản trừ', 'Tiền lương thực lãnh', 'Ký nhận'];
+            const off = om ? 1 : 0, W = H1.length;
+            const H2 = new Array(W).fill(''); H2[15 + off] = 'Bảo hiểm y tế 1,5%'; H2[16 + off] = 'Bảo hiểm xã hội 8%'; H2[17 + off] = 'BH thất nghiệp 1%';
+            const H3 = new Array(W).fill(''); H3[6] = '%'; H3[7] = 'Hệ số'; H3[11] = '%'; H3[12] = 'Hệ số';
+            const H4 = ['A', 'B', 'C', ...Array.from({ length: W - 4 }, (_, i) => i + 1), 'D'];
+            const aoa = [
+                ['Đơn vị: BỆNH VIỆN ĐA KHOA KHU VỰC CẦU NGANG', ...new Array(16 + off).fill(''), 'Mẫu số: C02 - HD'],
+                [`Mã QHNS: ${DB.cfg.MaQHNS || '1155100'}`],
+                ['BẢNG THANH TOÁN TIỀN LƯƠNG VÀ CÁC KHOẢN PHỤ CẤP THEO LƯƠNG,'], ['CÁC KHOẢN TRÍCH NỘP THEO LƯƠNG'],
+                [`Tháng ${mm} năm ${y}`], [`(Mức lương cơ sở ${money(LCS)} đồng)`], H1, H2, H3, H4];
+            const hdr = aoa.length;
+            const dong = (d, stt) => {
+                const tien = om ? d.congTien - d.nghi : d.congTien;
+                const tru = d.bhyt + d.bhxh + d.bhtn + d.congDoan;
+                if (!om && d.nghi > 0) return { row: [stt, d.r.HoTen, d.tdo, d.maNgach, d.hsl, ...new Array(W - 6).fill(''), ''], s: { hsl: d.hsl } };
+                let tg = '';
+                if (om) {
+                    const ngay = (d.r.NgayTru || []).concat(d.r.NgayBHXH || []);
+                    tg = `Hưởng ${fmtN(d.ngayHuong)}/${fmtN(d.r.Chuan)} ngày` + (d.r.NgoaiThoiGian && !ngay.length ? ` (từ ngày ${d.r.TuNgay} đến ngày ${d.r.DenNgay})` : '') + (ngay.length ? ` (nghỉ: ${ngay.join(', ')})` : '');
+                }
+                const row = [stt, d.r.HoTen, d.tdo, d.maNgach, d.hsl, d.bl || '', d.vk ? d.vk / 100 : '', d.vkHs || '', d.pccv || '', d.dh || '', d.tn || '', d.ud ? d.ud / 100 : '', d.udHs || '', d.congHs,
+                    ...(om ? [tg] : []), tien, d.bhyt, d.bhxh, d.bhtn, tru, tien - tru, ''];
+                return { row, s: { hsl: d.hsl, bl: d.bl, vkHs: d.vkHs, pccv: d.pccv, dh: d.dh, tn: d.tn, udHs: d.udHs, congHs: d.congHs, tien, bhyt: d.bhyt, bhxh: d.bhxh, bhtn: d.bhtn, tru, thuc: tien - tru } };
+            };
+            const cong = (arr, label) => {
+                const t = k => arr.reduce((a, x) => a + (+x[k] || 0), 0), l = new Array(W).fill('');
+                l[1] = label; l[4] = t('hsl'); l[5] = t('bl') || ''; l[7] = t('vkHs') || ''; l[8] = t('pccv') || ''; l[9] = t('dh') || ''; l[10] = t('tn') || ''; l[12] = t('udHs') || ''; l[13] = t('congHs');
+                l[14 + off] = t('tien'); l[15 + off] = t('bhyt'); l[16 + off] = t('bhxh'); l[17 + off] = t('bhtn'); l[18 + off] = t('tru'); l[19 + off] = t('thuc');
+                return l;
+            };
+            let last = null, grp = [], all = [], stt = 0;
+            ds.forEach(d => {
+                if (d.r.DonViKey !== last) { if (grp.length) aoa.push(cong(grp, '')); grp = []; last = d.r.DonViKey; aoa.push(['', d.r.DonVi + ' :']); }
+                const x = dong(d, ++stt); aoa.push(x.row); grp.push(x.s); all.push(x.s);
+            });
+            if (grp.length) aoa.push(cong(grp, ''));
+            const tong = cong(all, 'TỔNG CỘNG :'); aoa.push(tong);
+            const tongTien = tong[14 + off] || 0;
+            aoa.push([], ['', 'Tổng số tiền (Viết bằng chữ) : ' + docSo(tongTien)]);
+            const d0 = new Date();
+            aoa.push(['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', `Cầu Ngang, ngày ${String(d0.getDate()).padStart(2, '0')} tháng ${String(d0.getMonth() + 1).padStart(2, '0')} năm ${d0.getFullYear()}`]);
+            aoa.push(['', 'LẬP BẢNG', '', '', '', '', 'KẾ TOÁN TRƯỞNG', '', '', '', '', '', '', '', '', 'THỦ TRƯỞNG ĐƠN VỊ'], [], [], [], []);
+            aoa.push(['', DB.cfg.KyLapBang || '', '', '', '', '', DB.cfg.KyKeToanTruong || '', '', '', '', '', '', '', '', '', DB.cfg.KyThuTruong || '']);
+            const moneyCols = om ? [15, 16, 17, 18, 19, 20] : [14, 15, 16, 17, 18, 19];
+            const ws = sheetFromAoa(aoa, [5, 24, 16, 12, 7, 8, 6, 7, 8, 8, 9, 6, 7, 8, ...(om ? [30] : []), 14, 11, 11, 10, 12, 14, 10], moneyCols, hdr - 1);
+            const range = XLSX.utils.decode_range(ws['!ref']);
+            for (let R = hdr; R <= range.e.r; R++) [4, 5, 7, 8, 9, 10, 12, 13].forEach(C => { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && typeof c.v === 'number') c.z = '0.0###'; });
+            for (let R = hdr; R <= range.e.r; R++) [6, 11].forEach(C => { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && typeof c.v === 'number') c.z = '0%'; });
+            const mg = (r1, c1, r2, c2) => ({ s: { r: r1, c: c1 }, e: { r: r2, c: c2 } });
+            ws['!merges'] = [mg(2, 0, 2, W - 1), mg(3, 0, 3, W - 1), mg(4, 0, 4, W - 1), mg(5, 0, 5, W - 1),
+                mg(6, 6, 6, 7), mg(6, 11, 6, 12), mg(6, 15 + off, 6, 17 + off),
+                ...[0, 1, 2, 3, 4, 5, 8, 9, 10, 13, ...(om ? [14] : []), 14 + off, 18 + off, 19 + off, 20 + off].map(c => mg(6, c, 8, c)),
+                mg(7, 15 + off, 8, 15 + off), mg(7, 16 + off, 8, 16 + off), mg(7, 17 + off, 8, 17 + off)];
+            return { ws, tongTien, so: stt };
+        }
+        function themSheetC02(wb, list, m, y) {
+            const ds = list.map(dongC02);
+            const ten = (t) => t.replace(/[\[\]\:\*\?\/\\]/g, '').slice(0, 31);
+            XLSX.utils.book_append_sheet(wb, sheetC02(ds, m, y, 'BV').ws, 'Bệnh viện');
+            const nhs = [...new Set(ds.map(d => d.nh))].sort((a, b) => (a === 'AGRI' ? -1 : b === 'AGRI' ? 1 : a === 'BIDV' ? -1 : b === 'BIDV' ? 1 : a.localeCompare(b)));
+            nhs.forEach(nh => XLSX.utils.book_append_sheet(wb, sheetC02(ds.filter(d => d.nh === nh), m, y, 'BV').ws, ten(nh)));
+            const om = ds.filter(d => d.nghi > 0 && d.ngayHuong > 0);
+            if (om.length) {
+                XLSX.utils.book_append_sheet(wb, sheetC02(om, m, y, 'OM').ws, 'ốm');
+                [...new Set(om.map(d => d.nh))].forEach(nh => XLSX.utils.book_append_sheet(wb, sheetC02(om.filter(d => d.nh === nh), m, y, 'OM').ws, ten(`ốm (${nh})`)));
+            }
+            return nhs;
+        }
+
         function exportTong() {
             const list = visibleRows(); if (!list.length) return showToast('Chưa có dữ liệu lương.', 'warning');
             const m = +$('sel-month').value, y = +$('sel-year').value;
             const H = ['STT', 'Mã NV', 'Họ và tên', 'Đơn vị', 'Chức vụ', 'Chức danh', 'Hệ số lương', 'PC chức vụ', 'Vượt khung %', 'Ưu đãi nghề %',
                 'Lương hệ số', 'PC chức vụ (đ)', 'Vượt khung + bảo lưu', 'Ưu đãi nghề', 'TN + độc hại + KV', 'PC khác', 'Cộng lương & PC',
-                'Công chuẩn', 'Công của NV', 'Công hưởng lương', 'Ngày nghỉ KL/không LD', 'Ngày ốm/thai sản', 'Tiền trừ ngày nghỉ', 'Tiền trực', 'Tiền ăn', 'Truy lĩnh/Thưởng',
+                'Số ngày tháng', 'Ngày làm việc', 'Công hưởng lương', 'Ngày nghỉ KL/không LD', 'Ngày ốm/thai sản', 'Tiền trừ ngày nghỉ', 'Tiền trực', 'Tiền ăn', 'Truy lĩnh/Thưởng',
                 'Tổng thu nhập', 'BHXH,YT,TN (NLĐ)', 'Công đoàn', 'Khấu trừ khác', 'THỰC LĨNH', 'BHXH chi trả (ước tính)', 'Ký nhận', 'Ghi chú'];
             const aoa = [[`BẢNG THANH TOÁN TIỀN LƯƠNG THÁNG ${String(m).padStart(2, '0')}/${y}`], ['BỆNH VIỆN ĐA KHOA KHU VỰC CẦU NGANG'], [`Lương cơ sở: ${money(+DB.cfg.LuongCoSo)} đ · Trạng thái: ${isLocked() ? 'Đã chốt' : 'Nháp'}`], [], H];
             const moneyIdx = [10, 11, 12, 13, 14, 15, 16, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31];
@@ -1035,7 +1193,9 @@
             const ws3 = sheetFromAoa(aoa3, [5, 11, 24, 22, ...syms.map(() => 6), 30, 30], [], 2);
 
             const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws1, 'BangLuong');
+            // Các sheet theo mẫu C02-HD (Bệnh viện, từng ngân hàng, ốm) đứng trước; sau đó là các sheet chi tiết
+            themSheetC02(wb, list, m, y);
+            XLSX.utils.book_append_sheet(wb, ws1, 'ChiTiet');
             XLSX.utils.book_append_sheet(wb, ws2, 'TongHopDonVi');
             XLSX.utils.book_append_sheet(wb, ws3, 'NgayCong');
             XLSX.writeFile(wb, `BangLuong_ToanVien_T${String(m).padStart(2, '0')}_${y}.xlsx`);
@@ -1050,7 +1210,7 @@
                 ['Hệ số lương / PC chức vụ / Vượt khung %', `${r.HSL} / ${r.PCCV} / ${r.VK}`], ['Lương cơ sở', r.LCS],
                 ['1. Lương theo hệ số', r.c_luong], ['2. Phụ cấp chức vụ', r.c_chucVu], ['3. Vượt khung + bảo lưu', r.c_vuotKhung + r.c_baoLuu],
                 [`4. Ưu đãi nghề (${r.UuDai}%)`, r.c_uuDai], ['5. Trách nhiệm + độc hại + khu vực', r.c_trachNhiem + r.c_docHai + r.c_khuVuc], ['6. Phụ cấp khác', r.PCKhac],
-                ['Cộng lương và phụ cấp', r.TheoLuong + r.PCKhac], ['Công chuẩn / công của NV', `${r.Chuan} / ${r.ChuanCaNhan}`], ['Lương 1 ngày', r.LuongNgay],
+                ['Cộng lương và phụ cấp', r.TheoLuong + r.PCKhac], ['Số ngày tháng / ngày làm việc', `${r.Chuan} / ${r.ChuanCaNhan}`], ['Lương 1 ngày', r.LuongNgay],
                 [`(−) Ngoài thời gian làm việc (${r.NgoaiThoiGian} ngày)`, -r.TienNgoai], [`(−) Nghỉ không lương / không lý do (${r.NTru} ngày)`, -r.TienTru],
                 [`(−) Nghỉ ốm / thai sản BHXH trả (${r.NBHXH} ngày)`, -r.TienBHXH], [`(+) Tiền trực theo phiếu đã chốt (${r.DemTruc || 0} đêm)`, r.TienTruc], ...(r.ChiTietTruc || []).map(c => [`     ${c.khoa} · ${c.loai} · ${c.nhom}: ${c.dem} × ${c.gia}`, c.dem * c.gia]),
                 [`(+) Tiền ăn trực (${r.SoNgayAn || 0} ngày × ${r.DonGiaAn || 0})`, r.TienAn || 0], ['(+) Truy lĩnh / thưởng', r.TruyLinh],
