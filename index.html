@@ -2285,7 +2285,7 @@
                 if (cauHinhKySo) MOCK_DB.cauHinhKySo = cauHinhKySo;
                 if (phieu) MOCK_DB.phieu = phieu.map(p => ({ ...p, MaKhoa: String(p.MaKhoa).trim(), TuanTruc: normalizeDateStr(p.TuanTruc) }));
                 if (shifts) MOCK_DB.shifts = shifts.map(s => ({ ...s, MaNV: String(s.MaNV).trim(), MaKhoa: String(s.MaKhoa).trim(), ChucDanh: String(s.ChucDanh).trim(), NgayTruc: normalizeDateStr(s.NgayTruc), PhanCa: s.PhanCa || '24h' }));
-                if (thongBao) MOCK_DB.thongBao = thongBao.map(tb => ({ ...tb, NgayBatDau: normalizeDateStr(tb.NgayBatDau), NgayKetThuc: normalizeDateStr(tb.NgayKetThuc) }));
+                if (thongBao) { MOCK_DB.thongBao = thongBao.map(tb => ({ ...tb, NgayBatDau: normalizeDateStr(tb.NgayBatDau), NgayKetThuc: normalizeDateStr(tb.NgayKetThuc) })); ghiNhoThongBaoDaLuu(); }
                 if (auditLogs) MOCK_DB.auditLogs = auditLogs;
                 if (danTocData) MOCK_DB.danToc = danTocData;
 
@@ -2471,7 +2471,7 @@
                     })).sort((a, b) => String(a.MaChiTiet).localeCompare(String(b.MaChiTiet)));
                 }
 
-                if (thongBao) MOCK_DB.thongBao = thongBao.map(tb => ({ ...tb, NgayBatDau: normalizeDateStr(tb.NgayBatDau), NgayKetThuc: normalizeDateStr(tb.NgayKetThuc) }));
+                if (thongBao) { MOCK_DB.thongBao = thongBao.map(tb => ({ ...tb, NgayBatDau: normalizeDateStr(tb.NgayBatDau), NgayKetThuc: normalizeDateStr(tb.NgayKetThuc) })); ghiNhoThongBaoDaLuu(); }
                 if (auditLogs) MOCK_DB.auditLogs = auditLogs;
                 if (cauHinhKySo) MOCK_DB.cauHinhKySo = cauHinhKySo;
 
@@ -2672,7 +2672,7 @@
                     }));
                 }
 
-                if (thongBao) MOCK_DB.thongBao = thongBao.map(tb => ({ ...tb, NgayBatDau: normalizeDateStr(tb.NgayBatDau), NgayKetThuc: normalizeDateStr(tb.NgayKetThuc) }));
+                if (thongBao) { MOCK_DB.thongBao = thongBao.map(tb => ({ ...tb, NgayBatDau: normalizeDateStr(tb.NgayBatDau), NgayKetThuc: normalizeDateStr(tb.NgayKetThuc) })); ghiNhoThongBaoDaLuu(); }
                 if (auditLogs) MOCK_DB.auditLogs = auditLogs;
                 if (cauHinhKySo) MOCK_DB.cauHinhKySo = cauHinhKySo;
 
@@ -2708,7 +2708,23 @@
             }
         }
 
+        // Thông báo: chỉ gửi lên máy chủ những dòng mới hoặc vừa thay đổi (không ghi đè thông báo của người khác)
+        let _thongBaoDaLuu = new Map();
+        function ghiNhoThongBaoDaLuu() {
+            _thongBaoDaLuu = new Map((MOCK_DB.thongBao || []).map(t => [t.MaTB, JSON.stringify(t)]));
+        }
+
         async function syncWithGAS(actionName, payloadData) {
+            if (actionName === 'sync_ThongBao' && Array.isArray(payloadData)) {
+                payloadData = payloadData.filter(t => _thongBaoDaLuu.get(t.MaTB) !== JSON.stringify(t));
+                if (payloadData.length === 0) return true; // không có gì thay đổi
+                const daGui = payloadData.map(t => [t.MaTB, JSON.stringify(t)]);
+                const ok = await syncWithGAS('sync_ThongBao__guiThat', payloadData);
+                if (ok) daGui.forEach(([k, v]) => _thongBaoDaLuu.set(k, v));
+                return ok;
+            }
+            if (actionName === 'sync_ThongBao__guiThat') actionName = 'sync_ThongBao';
+
             if (!payloadData || (Array.isArray(payloadData) && payloadData.length === 0 && actionName !== 'sync_CauHinhPhep')) {
                 console.error("CẢNH BÁO: Dữ liệu tải lên rỗng. Chặn thao tác lưu để bảo vệ Database!");
                 showToast("Lỗi hệ thống: Dữ liệu rỗng, đã chặn thao tác lưu để bảo vệ dữ liệu.", "error");
