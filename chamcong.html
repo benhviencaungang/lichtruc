@@ -1408,7 +1408,7 @@
             let khoas = maKhoaStr.split(',').map(s => s.trim()).filter(s => s !== '');
             if (khoas.length === 0) return '';
 
-            let firstKhoa = khoas[0].toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s/g, "");
+            let firstKhoa = khoas[0].toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "D").replace(/[^a-zA-Z0-9]/g, "");
             if ((firstKhoa === 'BGD' || firstKhoa === 'BANGIAMDOC') && khoas.length > 1) {
                 return khoas[1];
             }
@@ -1421,7 +1421,7 @@
 
             let kObj = MOCK_DB.khoa.find(k => String(k.MaKhoa).toUpperCase() === ma.toUpperCase());
             let ten = kObj ? kObj.TenKhoa : ma;
-            let cleanTen = ten.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s/g, "");
+            let cleanTen = ten.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").replace(/[^a-zA-Z0-9]/g, "");
             let upperMa = ma.toUpperCase();
 
             let parentMa = ma;
@@ -1429,7 +1429,7 @@
 
             const findKhoaInDB = (keywords) => {
                 return MOCK_DB.khoa.find(k => {
-                    let c = k.TenKhoa.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s/g, "");
+                    let c = k.TenKhoa.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").replace(/[^a-zA-Z0-9]/g, "");
                     return keywords.some(kw => c.includes(kw) || String(k.MaKhoa).toUpperCase() === kw.toUpperCase());
                 });
             };
@@ -2036,8 +2036,9 @@
             if (currentUser.Role === 'Admin_Khoa') {
                 if (currentUser.KhoaList && currentUser.KhoaList.length > 0) {
                     return currentUser.KhoaList.some(k => {
+                        if (['TOCHUCHANHCHANH', 'TCHC'].includes(String(k || '').trim().toUpperCase())) return true;
                         let parentInfo = getParentKhoaInfo(k);
-                        const cleanK = parentInfo.ten.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s/g, "");
+                        const cleanK = parentInfo.ten.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").replace(/[^a-zA-Z0-9]/g, "");
                         return cleanK.includes('tochuchanhchinh') || cleanK.includes('tochuchanhchanh') || cleanK.includes('tchc');
                     });
                 }

@@ -685,6 +685,18 @@
             return String(val).substring(0, 10);
         }
 
+        // Admin phòng Tài chính - Kế toán: nhận theo mã (TAICHINHKETOAN / TCKT) hoặc theo tên khoa
+        function laTCKT() {
+            if (!currentUser || currentUser.Role !== 'Admin_Khoa') return false;
+            return (currentUser.KhoaList || []).some(k => {
+                const ma = String(k || '').trim().toUpperCase();
+                if (ma === 'TAICHINHKETOAN' || ma === 'TCKT') return true;
+                const kp = (MOCK_DB.khoa || []).find(x => String(x.MaKhoa).trim().toUpperCase() === ma);
+                const ten = String((kp && kp.TenKhoa) || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]/g, "");
+                return ten.includes('taichinhketoan');
+            });
+        }
+
         function isGlobalAdmin() {
             if (!currentUser) return false;
             if (currentUser.Role === 'Admin_KHTH') return true;
@@ -694,7 +706,7 @@
                         if (!k) return false;
                         const upperK = k.toUpperCase();
                         if (upperK.includes('TỔ CHỨC') || upperK.includes('HÀNH CHÍNH') || upperK.includes('TCHC')) return true;
-                        const cleanK = upperK.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s/g, "");
+                        const cleanK = upperK.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").replace(/[^a-zA-Z0-9]/g, "");
                         return cleanK.includes('TOCHUCHANHCHANH');
                     });
                 }
@@ -1019,7 +1031,7 @@
             let dsKhoa = MOCK_DB.khoa || [];
 
             const isKHTH_Account = currentUser.Role === 'Admin_KHTH';
-            const isKeToan = currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN');
+            const isKeToan = laTCKT();
 
             // Cho phép hiển thị KHTH để lập và gửi phiếu theo đúng quy trình
             if (isKHTH_Account || isKeToan) {
@@ -1207,7 +1219,7 @@
             const noteData = parseGhiChu(phieu ? phieu.GhiChu : "");
             const isStrictKHTH = currentUser.Role === 'Admin_KHTH';
             const isKHTH = isGlobalAdmin();
-            const isTCKT = currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN');
+            const isTCKT = laTCKT();
             const isOwner = isStrictKHTH
                 || currentUser.KhoaList.includes(maKhoa)
                 || (isTCKT && (maKhoa === 'TAICHINHKETOAN' || maKhoa === 'TAIVU'));
@@ -1357,7 +1369,7 @@
         }
 
         function approvePhieu() {
-            const isTCKT = currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN');
+            const isTCKT = laTCKT();
 
             // Lưu dữ liệu trước khi duyệt để lưu lại thao tác cuối
             saveData(false);
@@ -1382,7 +1394,7 @@
             if (status === 'Chờ duyệt') status = 'Chờ KHTH duyệt';
             if (status === 'Đã duyệt') status = 'Chờ TCKT chốt';
 
-            const isTCKT = currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN');
+            const isTCKT = laTCKT();
             const isKHTH = isGlobalAdmin();
 
             if (isTCKT && status === 'Đã chốt') {
@@ -1403,7 +1415,7 @@
         function confirmReject() {
             const reason = document.getElementById('reject-reason-input').value.trim();
             if (!reason) return showToast("Vui lòng nhập lý do từ chối!", "error");
-            if (currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN')) updatePhieuStatus('TCKT trả lại', reason);
+            if (laTCKT()) updatePhieuStatus('TCKT trả lại', reason);
             else updatePhieuStatus('KHTH trả lại', reason);
             closeRejectModal(); showToast("Đã trả lại phiếu!", "warning");
         }
@@ -1421,7 +1433,7 @@
             let status = phieu ? phieu.TrangThai : 'Nháp';
 
             const isStrictKHTH = currentUser.Role === 'Admin_KHTH';
-            const isTCKT = currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN');
+            const isTCKT = laTCKT();
 
             // Chỉ TCKT mới được xem tiền lúc chưa chốt. Khi đã chốt thì tất cả (gồm KHTH và Khoa) đều được xem.
             const canViewMoney = isTCKT || status === 'Đã chốt';
@@ -1727,7 +1739,7 @@
 
             const isStrictKHTH = currentUser.Role === 'Admin_KHTH';
             const isKHTH = isGlobalAdmin();
-            const isTCKT = currentUser.Role === 'Admin_Khoa' && currentUser.KhoaList.includes('TAICHINHKETOAN');
+            const isTCKT = laTCKT();
             const isOwner = isStrictKHTH
                 || currentUser.KhoaList.includes(maKhoa)
                 || (isTCKT && (maKhoa === 'TAICHINHKETOAN' || maKhoa === 'TAIVU'));
