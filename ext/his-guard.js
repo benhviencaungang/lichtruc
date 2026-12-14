@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.8.0',
+    VERSION: '3.9.0',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -16,7 +16,14 @@
     DUNG_GIO_RA_KHOA: true,      // Lấy giờ theo ô "Ra khoa lúc" (trống thì lấy giờ hiện tại)
     GIO_HET_HANH_CHINH: 17,      // Từ 17h đến 7h sáng: CHỈ được chọn BS trực, chọn người khác bị chặn hẳn
     CANH_BAO_RA_TRUC: true,      // Sau khi đăng nhập: người trực hôm qua (hôm nay ra trực) → hiện thông báo lớn
-    GIAY_CHO_DONG: 5             // Số giây phải đợi trước khi bấm được "Đã đọc và đóng"
+    GIAY_CHO_DONG: 5,            // Số giây phải đợi trước khi bấm được "Đã đọc và đóng"
+    // Người chỉ được chọn (ô Lãnh đạo viện / Lãnh đạo khoa / Thủ trưởng) khi đang làm việc ở đúng khoa
+    CHI_CHON_TAI_KHOA: [
+      { ten: 'Lê Thị Hạnh Dung', khoa: ['nhi'], tenKhoa: 'Khoa Nhi' }
+    ],
+    // Khoa tạm chưa áp dụng kiểm tra lịch trực (vẫn đăng nhập, dùng HIS bình thường; chỉ hiện ghi chú nhỏ)
+    KHOA_TAM_DUNG: ['san', 'gay me', 'gmhs'],   // so theo tên khoa: "Khoa Phụ Sản", "Khoa Phẫu thuật - Gây mê hồi sức"...
+    GHI_CHU_TAM_DUNG: 'Hiện tại chưa thực hiện ở 2 khoa Sản và Gây mê. Lý do: hiện tại đang tìm thông tin sửa duyệt máu!'
   };
   if (window.__ltGuardLoaded) return;
   window.__ltGuardLoaded = true;
@@ -124,6 +131,17 @@
     return new Set([...y].filter(id => !t.has(id)));
   });
 
+  // Tên khoa đang đăng nhập HIS (thanh dưới cùng), tìm ở trang hiện tại rồi trang ngoài cùng
+  function deptHIS(doc) {
+    const lay = d => { try { return (d && d.getElementById('footer-content-deptname')?.textContent || '').trim(); } catch (e) { return ''; } };
+    let t = lay(doc);
+    if (!t) { try { t = lay(doc.defaultView.top.document); } catch (e) { } }
+    return t;
+  }
+  // So từ trong tên khoa (đã bỏ dấu): 'san' khớp "Khoa Phụ Sản" nhưng không khớp "Khoa Sàng lọc"...
+  const coTu = (ten, tu) => (' ' + norm(ten).replace(/[^a-z0-9]+/g, ' ') + ' ').includes(' ' + tu + ' ');
+  const laKhoaTamDung = ten => !!ten && CFG.KHOA_TAM_DUNG.some(tu => coTu(ten, tu));
+
   // Tự nhận ra khoa từ danh sách bác sĩ trong ô Lãnh đạo khoa
   async function detectKhoa(optNames) {
     const nv = await getNV();
@@ -169,12 +187,33 @@
       const W = F.who;
       try {
         let maKhoa, tenKhoa;
+        // Khoa đang làm việc: theo khoa đăng nhập HIS; ô Lãnh đạo khoa thì thêm khoa nhận ra từ danh sách bác sĩ
+        const khoaDN = deptHIS(doc);
+        let khoaForm = '';
+        if (!F.bgd) {
+          const ma = await detectKhoa(optNames);
+          if (ma) { const khoa = await getKhoa(); khoaForm = (khoa.find(k => String(k.MaKhoa).trim() === ma) || {}).TenKhoa || ''; }
+        }
+        // 1) Người chỉ được chọn tại một khoa (vd: Lê Thị Hạnh Dung chỉ ở Khoa Nhi)
+        const luat = name && CFG.CHI_CHON_TAI_KHOA.find(x => norm(x.ten) === norm(name));
+        if (luat) {
+          const cacKhoa = [khoaDN, khoaForm].filter(Boolean);
+          const dungKhoa = cacKhoa.some(t => luat.khoa.some(tu => coTu(t, tu)));
+          if (cacKhoa.length && !dungKhoa) return {
+            status: 'deny', key: key + '|khoa',
+            text: `⛔ ${name} chỉ được chọn tại ${luat.tenKhoa} – không chọn ở ${cacKhoa[0]}.`,
+            modal: { hard: true, title: `⛔ Không được chọn ${name}`,
+              lines: [[`${F.label} đang chọn: `, name, 'red'], [`Chỉ được chọn tại ${luat.tenKhoa}. Khoa hiện tại: `, cacKhoa[0], 'red']], fixes: [] }
+          };
+        }
+        // 2) Khoa Sản, Gây mê: tạm chưa kiểm tra lịch trực, chỉ hiện ghi chú nhỏ
+        if (laKhoaTamDung(khoaDN) || laKhoaTamDung(khoaForm)) return { status: 'info', key, text: 'ⓘ ' + CFG.GHI_CHU_TAM_DUNG };
+
         if (F.bgd) { maKhoa = CFG.MA_KHOA_BGD; tenKhoa = 'Ban Giám đốc'; }
         else {
           maKhoa = await detectKhoa(optNames);
           if (!maKhoa) return { status: name ? 'info' : 'empty', key, text: 'ⓘ Không nhận ra khoa từ danh sách bác sĩ (tên trên HIS và phần mềm lịch trực khác nhau?)' };
-          const khoa = await getKhoa();
-          tenKhoa = (khoa.find(k => String(k.MaKhoa).trim() === maKhoa) || {}).TenKhoa || maKhoa;
+          tenKhoa = khoaForm || maKhoa;
         }
         const shifts = await getShifts(maKhoa, prev, addDays(date, 1));
         const inSelect = new Set(optNames.map(norm));
@@ -230,6 +269,7 @@
       const name = isBlankOpt(o) ? '' : optName(f, o.text);
       const dept = isBlankOpt(o) ? '' : deptAfterDash(o.text);
       const key = sel.value + '|' + today;
+      if (laKhoaTamDung(deptHIS(doc))) return { status: 'info', key, text: 'ⓘ ' + CFG.GHI_CHU_TAM_DUNG };
       if (now.getHours() < CFG.GIO_GIAO_CA) return { status: 'empty', key };   // trước 7h chưa có ai ra trực
       try {
         const [ra, nv, khoa] = await Promise.all([getRaTrucToanVien(today), getNV(), getKhoa()]);
@@ -295,6 +335,7 @@
         else { const [c, bg] = COLORS[r.status]; b.style.display = 'block'; b.style.color = c; b.style.background = bg; b.textContent = r.text; }
       }
       if (r.panel) (r.panel.raMode ? renderRaPanel : renderPanel)(r.panel);
+      else { const pn = $('lt-panel-' + f); if (pn) pn.style.display = 'none'; }
     }
     function renderRaPanel(p) {
       const box = ensureBox(p.f, 'lt-panel-' + p.f);
@@ -519,6 +560,7 @@
     if (!fullName) return;                       // footer chưa điền tên → lần quét sau
     raTrucDone = true;
     const deptName = (doc.getElementById('footer-content-deptname')?.textContent || '').trim();
+    if (laKhoaTamDung(deptName)) { console.log('[Lịch trực] Khoa', deptName, 'tạm chưa áp dụng kiểm tra lịch trực'); return; }
     const userName = (doc.getElementById('footer-content-username')?.textContent || '').trim() || fullName;
 
     const now = new Date();
