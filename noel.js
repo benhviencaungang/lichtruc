@@ -286,11 +286,11 @@
   function moiBong(ngauNhienY) {
     var lon = Math.random();
     return { x: Math.random() * W, y: ngauNhienY ? Math.random() * H : -24,
-      s: 9 + lon * 15,                                  // cỡ 9–24px
+      s: 7 + lon * 11,                                  // cỡ 7–18px
       vy: .35 + lon * .7 + Math.random() * .25,         // bông to rơi nhanh hơn chút
       lac: Math.random() * Math.PI * 2, vl: .006 + Math.random() * .015,
       g: Math.random() * Math.PI, vg: (Math.random() - .5) * .02,  // xoay chậm
-      a: .55 + Math.random() * .4 };
+      a: (.55 + Math.random() * .4) * .7 };            // mờ hơn ~30%
   }
   function ve() {
     ctx.clearRect(0, 0, W, H);
