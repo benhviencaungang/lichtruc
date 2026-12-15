@@ -4,7 +4,7 @@
    - 2 cây thông nhấp nháy đèn ở 2 góc dưới
    - Ông già Noel cưỡi xe tuần lộc chạy từ trái sang phải ở mép dưới màn hình (mỗi ~40 giây)
    - Nút ❄ góc dưới phải để TẮT / BẬT (nhớ theo từng máy)
-   - Tự bật từ 01/12 đến 02/01; xem thử ngoài mùa: thêm ?noel=1 vào địa chỉ trang
+   - Tự bật từ 01/12 đến 31/12; xem thử ngoài mùa: thêm ?noel=1 vào địa chỉ trang
    - Tôn trọng cài đặt "giảm chuyển động" của máy, tự dừng khi tab bị ẩn
    ===================================================================== */
 (function () {
@@ -12,7 +12,7 @@
   if (window.__noelDaChay) return; window.__noelDaChay = true;
 
   var now = new Date(), m = now.getMonth() + 1, d = now.getDate();
-  var trongMua = (m === 12) || (m === 1 && d <= 2);
+  var trongMua = (m === 12);   // chỉ chạy 01/12 – 31/12 (sau đó dành cho giao diện Tết)
   var epBat = /[?&]noel=1\b/.test(location.search);
   if (!trongMua && !epBat) return;
 
