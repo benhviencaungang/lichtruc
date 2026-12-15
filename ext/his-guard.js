@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.10.0',
+    VERSION: '3.10.1',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -26,7 +26,7 @@
     GIO_HANH_CHINH: [[7, 11], [13, 17]],   // 7h00–11h00 và 13h00–17h00 (tính cả phút cuối: 17h00 vẫn là giờ hành chính, từ 17h01 là ngoài giờ)
     // Khoa tạm chưa áp dụng kiểm tra lịch trực (vẫn đăng nhập, dùng HIS bình thường; chỉ hiện ghi chú nhỏ)
     KHOA_TAM_DUNG: ['san', 'gay me', 'gmhs'],   // so theo tên khoa: "Khoa Phụ Sản", "Khoa Phẫu thuật - Gây mê hồi sức"...
-    GHI_CHU_TAM_DUNG: 'Hiện tại chưa thực hiện ở 2 khoa Sản và Gây mê. Lý do: hiện tại đang tìm thông tin sửa duyệt máu!'
+    GHI_CHU_TAM_DUNG: 'Hiện tại chưa thực hiện ở 2 khoa Sản và Gây mê. Lý do: hiện tại đang tìm thông tin sửa duyệt máu! Anh/chị 2 khoa này tự kiểm tra, xem bác sĩ nào trực và điền vào hệ thống (phần mềm không hiển thị lịch trực), thao tác chọn thủ công vẫn bình thường.'
   };
   if (window.__ltGuardLoaded) return;
   window.__ltGuardLoaded = true;
