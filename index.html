@@ -2118,13 +2118,15 @@
                     }).join('');
                     if (sel) sel.innerHTML = options; if (xemSel) xemSel.innerHTML = options;
                 }
+                // Khoa đang chọn không có trong danh sách (vd: Admin KHTH có khoa KHTH nhưng danh sách bỏ KHTH) -> chọn khoa đầu tiên
+                if (sel && sel.options.length && ![...sel.options].some(o => o.value === currentUser.ActiveKhoa)) currentUser.ActiveKhoa = sel.options[0].value;
                 if (sel && currentUser.ActiveKhoa) sel.value = currentUser.ActiveKhoa;
                 if (xemSel && currentUser.ActiveKhoa) xemSel.value = currentUser.ActiveKhoa;
 
                 refreshCurrentView();
 
-                if (currentUser.Role === 'Admin_KHTH') switchView('view-dashboard');
-                else switchView('view-khoa-schedule');
+                // Chỉ tự về màn hình mặc định khi người dùng CHƯA tự chọn màn hình khác (tránh bị kéo về khi dữ liệu tải xong muộn)
+                if (!window._daChonManHinh) switchView(currentUser.Role === 'Admin_KHTH' ? 'view-dashboard' : 'view-khoa-schedule', true);
 
                 startAutoSync();
             }
@@ -2207,12 +2209,14 @@
                 }).join('');
                 if (sel) sel.innerHTML = options; if (xemSel) xemSel.innerHTML = options;
             }
+            // Khoa đang chọn không có trong danh sách (vd: Admin KHTH có khoa KHTH nhưng danh sách bỏ KHTH) -> chọn khoa đầu tiên
+            if (sel && sel.options.length && ![...sel.options].some(o => o.value === currentUser.ActiveKhoa)) currentUser.ActiveKhoa = sel.options[0].value;
             if (sel && currentUser.ActiveKhoa) sel.value = currentUser.ActiveKhoa;
             if (xemSel && currentUser.ActiveKhoa) xemSel.value = currentUser.ActiveKhoa;
 
             refreshCurrentView();
-            if (currentUser.Role === 'Admin_KHTH') switchView('view-dashboard');
-            else switchView('view-khoa-schedule');
+            // Chỉ tự về màn hình mặc định khi người dùng CHƯA tự chọn màn hình khác (tránh bị kéo về khi dữ liệu tải xong muộn)
+            if (!window._daChonManHinh) switchView(currentUser.Role === 'Admin_KHTH' ? 'view-dashboard' : 'view-khoa-schedule', true);
 
             try {
                 const hasNotifs = checkAndRenderNotifications();
@@ -2333,6 +2337,9 @@
                         if (sel) sel.innerHTML = opts;
                         if (xemSel) xemSel.innerHTML = opts;
                     }
+                    if (sel && sel.options.length && ![...sel.options].some(o => o.value === currentUser.ActiveKhoa)) currentUser.ActiveKhoa = sel.options[0].value;
+                    if (sel && currentUser.ActiveKhoa) sel.value = currentUser.ActiveKhoa;
+                    if (xemSel && currentUser.ActiveKhoa) xemSel.value = currentUser.ActiveKhoa;
                     checkAndRenderNotifications();
                     refreshCurrentView();
                 }
@@ -3077,7 +3084,8 @@
         }
 
         // CẬP NHẬT MỚI: Tự động reset về tuần hiện tại khi mở các màn hình
-        function switchView(viewId) {
+        function switchView(viewId, tuDong) {
+            if (!tuDong) window._daChonManHinh = true;   // người dùng tự chọn màn hình
             if (window.innerWidth < 768) {
                 const sidebar = document.getElementById('sidebar');
                 const overlay = document.getElementById('sidebar-overlay');
