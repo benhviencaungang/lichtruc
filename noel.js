@@ -286,7 +286,7 @@
   function moiBong(ngauNhienY) {
     var lon = Math.random();
     return { x: Math.random() * W, y: ngauNhienY ? Math.random() * H : -24,
-      s: 7 + lon * 11,                                  // cỡ 7–18px
+      s: 3.5 + lon * 5.5,                               // cỡ 3,5–9px
       vy: .35 + lon * .7 + Math.random() * .25,         // bông to rơi nhanh hơn chút
       lac: Math.random() * Math.PI * 2, vl: .006 + Math.random() * .015,
       g: Math.random() * Math.PI, vg: (Math.random() - .5) * .02,  // xoay chậm
