@@ -11,7 +11,7 @@
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <script src="https://unpkg.com/lucide@1.91.0/dist/umd/lucide.min.js" integrity="sha384-irLN+wg5WEOaCs8zOyygOwtmIgLKGCUXtpgUPl16i0Uvf4sqMZEAAXQKPC5fYlj6" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" integrity="sha384-OUW9euuUyxyHcAhTqbhI+Iyb8LMssXt/cpz0yXhs9UWG2/R/uaWdakx/4cfww7Vb" crossorigin="anonymous"></script>
     <script src="supabase-config.js"></script>
     <script>
         tailwind.config = { theme: { extend: { colors: { medical: { 50: '#f0fdfa', 100: '#ccfbf1', 200: '#99f6e4', 500: '#14b8a6', 600: '#0d9488', 700: '#0f766e', 900: '#134e4a' } } } } };
@@ -842,7 +842,8 @@
             let html = '', last = null, stt = 0, grp = [];
             const subtotal = (rows, label) => {
                 const s = k => money(rows.reduce((a, r) => a + (+r[k] || 0), 0));
-                return `<tr class="bg-slate-50 font-semibold text-slate-700"><td></td><td>${label}</td><td></td><td></td><td class="num">${s('c_trachNhiem')}</td><td class="num">${s('c_docHai')}</td><td class="num">${s('c_khuVuc')}</td><td class="num">${s('TheoLuong')}</td><td></td><td></td><td></td><td></td><td class="num text-red-600">${money(rows.reduce((a, r) => a + r.TienTru + r.TienBHXH + r.TienNgoai, 0))}</td><td class="num">${s('TienTruc')}</td><td class="num">${s('TienAn')}</td><td class="num">${s('TruyLinh')}</td><td class="num">${s('TongThuNhap')}</td><td class="num">${s('BaoHiem')}</td><td class="num">${s('CongDoan')}</td><td class="num">${s('KhauTru')}</td><td class="num text-emerald-700">${s('ThucLinh')}</td><td></td></tr>`;
+                const hs = k => { const t = rows.reduce((a, r) => a + (+r[k] || 0), 0); return t ? (Math.round(t * 1000) / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 3 }) : ''; };
+                return `<tr class="bg-slate-50 font-semibold text-slate-700"><td></td><td>${label}</td><td class="num">${hs('HSL')}</td><td class="num">${hs('PCCV')}</td><td class="num">${s('c_trachNhiem')}</td><td class="num">${s('c_docHai')}</td><td class="num">${s('c_khuVuc')}</td><td class="num">${s('TheoLuong')}</td><td></td><td></td><td></td><td></td><td class="num text-red-600">${money(rows.reduce((a, r) => a + r.TienTru + r.TienBHXH + r.TienNgoai, 0))}</td><td class="num">${s('TienTruc')}</td><td class="num">${s('TienAn')}</td><td class="num">${s('TruyLinh')}</td><td class="num">${s('TongThuNhap')}</td><td class="num">${s('BaoHiem')}</td><td class="num">${s('CongDoan')}</td><td class="num">${s('KhauTru')}</td><td class="num text-emerald-700">${s('ThucLinh')}</td><td></td></tr>`;
             };
             list.forEach(r => {
                 if (r.DonViKey !== last) {
@@ -1046,11 +1047,38 @@
         // =====================================================================
         // XUẤT EXCEL
         // =====================================================================
+        // ---- Định dạng Excel: font, kẻ bảng, căn giữa, in đậm (thư viện xlsx-js-style) ----
+        const XF = 'Times New Roman';
+        const VIEN = { style: 'thin', color: { rgb: '000000' } };
+        const KE = { top: VIEN, bottom: VIEN, left: VIEN, right: VIEN };
+        function oXL(ws, r, c) { const a = XLSX.utils.encode_cell({ r, c }); if (!ws[a]) ws[a] = { t: 's', v: '' }; return ws[a]; }
+        function datKieu(ws, r, c, st) { const o = oXL(ws, r, c); o.s = Object.assign({}, o.s || {}, st, { font: Object.assign({ name: XF, sz: 11 }, (o.s || {}).font, st.font), alignment: Object.assign({ vertical: 'center' }, (o.s || {}).alignment, st.alignment) }); }
+        // Kẻ bảng cho vùng r1..r2 × c1..c2; hàng tiêu đề h1..h2 in đậm, căn giữa, nền xám, xuống dòng
+        function keBang(ws, r1, r2, c1, c2, h1, h2) {
+            for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
+                const tieuDe = r >= h1 && r <= h2;
+                const o = oXL(ws, r, c), so = typeof o.v === 'number';
+                datKieu(ws, r, c, tieuDe
+                    ? { border: KE, font: { bold: true }, fill: { patternType: 'solid', fgColor: { rgb: 'E2E8F0' } }, alignment: { horizontal: 'center', wrapText: true } }
+                    : { border: KE, alignment: { horizontal: c === c1 ? 'center' : (so ? 'right' : 'left'), wrapText: !so } });
+            }
+        }
+        function inDamDong(ws, r, c1, c2, nen) { for (let c = c1; c <= c2; c++) datKieu(ws, r, c, { font: { bold: true }, ...(nen ? { fill: { patternType: 'solid', fgColor: { rgb: nen } } } : {}) }); }
         function sheetFromAoa(aoa, widths, moneyCols, headerRow) {
             const ws = XLSX.utils.aoa_to_sheet(aoa);
             ws['!cols'] = widths.map(w => ({ wch: w }));
             const range = XLSX.utils.decode_range(ws['!ref']);
             for (let R = headerRow + 1; R <= range.e.r; R++) moneyCols.forEach(C => { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && typeof c.v === 'number') c.z = '#,##0'; });
+            // Font chung + tiêu đề đầu sheet in đậm
+            for (let r = 0; r <= range.e.r; r++) for (let c = 0; c <= range.e.c; c++) { const a = XLSX.utils.encode_cell({ r, c }); if (ws[a]) datKieu(ws, r, c, {}); }
+            for (let r = 0; r < headerRow; r++) if (ws[XLSX.utils.encode_cell({ r, c: 0 })]) datKieu(ws, r, 0, { font: { bold: true, sz: r === 0 ? 13 : 11 } });
+            // Bảng: từ hàng tiêu đề tới hết dòng dữ liệu liền mạch (gặp dòng trống thì dừng)
+            let cuoi = headerRow;
+            while (cuoi + 1 < aoa.length && (aoa[cuoi + 1] || []).some(v => v !== '' && v !== null && v !== undefined)) cuoi++;
+            const soCot = Math.max(widths.length, (aoa[headerRow] || []).length) - 1;
+            keBang(ws, headerRow, cuoi, 0, soCot, headerRow, headerRow);
+            (aoa.slice(headerRow + 1, cuoi + 1)).forEach((row, i) => { if (/^(TỔNG|Cộng|CỘNG)/.test(String(row[1] || row[0] || ''))) inDamDong(ws, headerRow + 1 + i, 0, soCot, 'F1F5F9'); });
+            ws['!rows'] = []; ws['!rows'][headerRow] = { hpt: 32 };
             return ws;
         }
         // ---------------------------------------------------------------------
@@ -1154,8 +1182,28 @@
             const range = XLSX.utils.decode_range(ws['!ref']);
             for (let R = hdr; R <= range.e.r; R++) [4, 5, 7, 8, 9, 10, 12, 13].forEach(C => { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && typeof c.v === 'number') c.z = '0.0###'; });
             for (let R = hdr; R <= range.e.r; R++) [6, 11].forEach(C => { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && typeof c.v === 'number') c.z = '0%'; });
+            // --- Kẻ bảng & căn chỉnh theo mẫu C02-HD ---
+            const dongTong = hdr + (aoa.slice(hdr).findIndex(x => x && x[1] === 'TỔNG CỘNG :'));
+            for (let r = 0; r <= range.e.r; r++) for (let c = 0; c < W; c++) { const a = XLSX.utils.encode_cell({ r, c }); if (ws[a]) datKieu(ws, r, c, {}); }
+            datKieu(ws, 0, 0, { font: { bold: true } }); datKieu(ws, 0, 17 + off, { font: { bold: true } }); datKieu(ws, 1, 0, { font: { bold: true } });
+            [2, 3].forEach(r => datKieu(ws, r, 0, { font: { bold: true, sz: 14 }, alignment: { horizontal: 'center' } }));
+            [4, 5].forEach(r => datKieu(ws, r, 0, { font: { italic: r === 5, bold: r === 4 }, alignment: { horizontal: 'center' } }));
+            keBang(ws, 6, dongTong, 0, W - 1, 6, 9);
+            for (let c = 0; c < W; c++) datKieu(ws, 9, c, { font: { bold: false, italic: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'F8FAFC' } } });
+            for (let r = hdr; r <= dongTong; r++) {
+                const x = aoa[r] || [];
+                if (x.length <= 2 && x[1]) { datKieu(ws, r, 1, { font: { bold: true, italic: true }, alignment: { wrapText: false } }); continue; }   // tên đơn vị
+                if (!x[0] && x[1] !== undefined && typeof x[4] === 'number') inDamDong(ws, r, 0, W - 1, r === dongTong ? 'DBEAFE' : 'F1F5F9');      // dòng cộng
+            }
+            // Tên đơn vị: gộp ô từ cột B tới hết bảng cho dễ đọc
+            const gopDV = [];
+            for (let r = hdr; r <= dongTong; r++) { const x = aoa[r] || []; if (x.length <= 2 && x[1]) gopDV.push({ s: { r, c: 1 }, e: { r, c: W - 1 } }); }
+            const chu = dongTong + 2;
+            datKieu(ws, chu, 1, { font: { bold: true, italic: true }, alignment: { wrapText: false } });
+            for (let r = chu + 1; r <= range.e.r; r++) [1, 6, 15].forEach(c => { const a = XLSX.utils.encode_cell({ r, c }); if (ws[a]) datKieu(ws, r, c, { font: { bold: r === chu + 2 || r === range.e.r, italic: r === chu + 1 }, alignment: { horizontal: 'center', wrapText: false } }); });
+            ws['!rows'] = []; ws['!rows'][6] = { hpt: 30 }; ws['!rows'][7] = { hpt: 30 }; ws['!rows'][8] = { hpt: 30 };
             const mg = (r1, c1, r2, c2) => ({ s: { r: r1, c: c1 }, e: { r: r2, c: c2 } });
-            ws['!merges'] = [mg(2, 0, 2, W - 1), mg(3, 0, 3, W - 1), mg(4, 0, 4, W - 1), mg(5, 0, 5, W - 1),
+            ws['!merges'] = [...gopDV, mg(2, 0, 2, W - 1), mg(3, 0, 3, W - 1), mg(4, 0, 4, W - 1), mg(5, 0, 5, W - 1),
                 mg(6, 6, 6, 7), mg(6, 11, 6, 12), mg(6, 15 + off, 6, 17 + off),
                 ...[0, 1, 2, 3, 4, 5, 8, 9, 10, 13, ...(om ? [14] : []), 14 + off, 18 + off, 19 + off, 20 + off].map(c => mg(6, c, 8, c)),
                 mg(7, 15 + off, 8, 15 + off), mg(7, 16 + off, 8, 16 + off), mg(7, 17 + off, 8, 17 + off)];
