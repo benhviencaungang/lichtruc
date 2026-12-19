@@ -856,7 +856,7 @@
                 const adjIn = (k, v) => locked ? `<span class="num">${money(v)}</span>` : `<input class="adj-in" data-nv="${esc(r.MaNV)}" data-k="${k}" value="${v ? money(v) : ''}" placeholder="0">`;
                 html += `<tr class="hover:bg-blue-50/40">
                     <td>${stt}</td>
-                    <td><button onclick="openPhieu('${esc(r.MaNV)}')" class="text-left hover:text-medical-700"><div class="font-semibold">${esc(r.HoTen)}</div><div class="text-[10px] text-slate-500">${esc(r.ChucVu || r.ChucDanh || '')}</div></button></td>
+                    <td><button onclick="openPhieu('${esc(r.MaNV)}')" class="text-left hover:text-medical-700"><div class="font-semibold"><span class="text-[10px] font-medium text-medical-700 bg-medical-50 rounded px-1 mr-1 align-middle">${esc(maHT(r))}</span>${esc(r.HoTen)}</div><div class="text-[10px] text-slate-500">${esc(r.ChucVu || r.ChucDanh || '')}</div></button></td>
                     <td class="num">${r.HSL ? r.HSL.toFixed(2) : '<span class="text-red-500">—</span>'}</td><td class="num">${r.PCCV || ''}</td>
                     ${[['c_trachNhiem', 'HS_TN'], ['c_docHai', 'HS_DH'], ['c_khuVuc', 'HS_KV']].map(([k, h]) => `<td class="num">${r[k] ? money(r[k]) + `<div class="text-[10px] text-slate-500">HS ${r[h]}</div>` : ''}</td>`).join('')}
                     <td class="num">${money(r.TheoLuong)}</td><td class="num">${fmtN(r.ChuanCaNhan)}${r.ChuanCaNhan !== r.Chuan ? '/' + fmtN(r.Chuan) : ''}</td><td class="num">${fmtN(r.CongHuong)}</td>
@@ -1145,7 +1145,9 @@
                 ['BẢNG THANH TOÁN TIỀN LƯƠNG VÀ CÁC KHOẢN PHỤ CẤP THEO LƯƠNG,'], ['CÁC KHOẢN TRÍCH NỘP THEO LƯƠNG'],
                 [`Tháng ${mm} năm ${y}`], [`(Mức lương cơ sở ${money(LCS)} đồng)`], H1, H2, H3, H4];
             const hdr = aoa.length;
+            const maTheoStt = {};
             const dong = (d, stt) => {
+                maTheoStt[stt] = maHT(d.r);
                 const tien = om ? d.congTien - d.nghi : d.congTien;
                 const tru = d.bhyt + d.bhxh + d.bhtn + d.congDoan;
                 if (!om && d.nghi > 0) return { row: [stt, d.r.HoTen, d.tdo, d.maNgach, d.hsl, ...new Array(W - 6).fill(''), ''], s: { hsl: d.hsl } };
@@ -1177,36 +1179,46 @@
             aoa.push(['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', `Cầu Ngang, ngày ${String(d0.getDate()).padStart(2, '0')} tháng ${String(d0.getMonth() + 1).padStart(2, '0')} năm ${d0.getFullYear()}`]);
             aoa.push(['', 'LẬP BẢNG', '', '', '', '', 'KẾ TOÁN TRƯỞNG', '', '', '', '', '', '', '', '', 'THỦ TRƯỞNG ĐƠN VỊ'], [], [], [], []);
             aoa.push(['', DB.cfg.KyLapBang || '', '', '', '', '', DB.cfg.KyKeToanTruong || '', '', '', '', '', '', '', '', '', DB.cfg.KyThuTruong || '']);
-            const moneyCols = om ? [15, 16, 17, 18, 19, 20] : [14, 15, 16, 17, 18, 19];
-            const ws = sheetFromAoa(aoa, [5, 24, 16, 12, 7, 8, 6, 7, 8, 8, 9, 6, 7, 8, ...(om ? [30] : []), 14, 11, 11, 10, 12, 14, 10], moneyCols, hdr - 1);
+            // Chèn cột "Mã viên chức" ngay trước "Họ và Tên" (cột B); các cột sau dời sang phải 1
+            const tongIdx = aoa.findIndex((x, r) => r >= hdr && x && x[1] === 'TỔNG CỘNG :');
+            aoa.forEach((x, r) => {
+                if (!x || !x.length || (r >= 1 && r < 6)) return;
+                if (r >= hdr && r < tongIdx && x.length <= 2) return;               // dòng tên đơn vị giữ nguyên
+                const v = r === 6 ? 'Mã viên chức' : r === 9 ? '' : (r >= hdr && r <= tongIdx && typeof x[0] === 'number') ? (maTheoStt[x[0]] || '') : '';
+                x.splice(1, 0, v);
+            });
+            const K = c => c >= 1 ? c + 1 : c, W2 = W + 1;
+            const moneyCols = (om ? [15, 16, 17, 18, 19, 20] : [14, 15, 16, 17, 18, 19]).map(K);
+            const ws = sheetFromAoa(aoa, [5, 17, 24, 16, 12, 7, 8, 6, 7, 8, 8, 9, 6, 7, 8, ...(om ? [30] : []), 14, 11, 11, 10, 12, 14, 10], moneyCols, hdr - 1);
             const range = XLSX.utils.decode_range(ws['!ref']);
-            for (let R = hdr; R <= range.e.r; R++) [4, 5, 7, 8, 9, 10, 12, 13].forEach(C => { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && typeof c.v === 'number') c.z = '0.0###'; });
-            for (let R = hdr; R <= range.e.r; R++) [6, 11].forEach(C => { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && typeof c.v === 'number') c.z = '0%'; });
+            for (let R = hdr; R <= range.e.r; R++) [4, 5, 7, 8, 9, 10, 12, 13].map(K).forEach(C => { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && typeof c.v === 'number') c.z = '0.0###'; });
+            for (let R = hdr; R <= range.e.r; R++) [6, 11].map(K).forEach(C => { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c && typeof c.v === 'number') c.z = '0%'; });
             // --- Kẻ bảng & căn chỉnh theo mẫu C02-HD ---
-            const dongTong = hdr + (aoa.slice(hdr).findIndex(x => x && x[1] === 'TỔNG CỘNG :'));
-            for (let r = 0; r <= range.e.r; r++) for (let c = 0; c < W; c++) { const a = XLSX.utils.encode_cell({ r, c }); if (ws[a]) datKieu(ws, r, c, {}); }
-            datKieu(ws, 0, 0, { font: { bold: true } }); datKieu(ws, 0, 17 + off, { font: { bold: true } }); datKieu(ws, 1, 0, { font: { bold: true } });
+            const dongTong = tongIdx;
+            for (let r = 0; r <= range.e.r; r++) for (let c = 0; c < W2; c++) { const a = XLSX.utils.encode_cell({ r, c }); if (ws[a]) datKieu(ws, r, c, {}); }
+            datKieu(ws, 0, 0, { font: { bold: true } }); datKieu(ws, 0, K(17 + off), { font: { bold: true } }); datKieu(ws, 1, 0, { font: { bold: true } });
             [2, 3].forEach(r => datKieu(ws, r, 0, { font: { bold: true, sz: 14 }, alignment: { horizontal: 'center' } }));
             [4, 5].forEach(r => datKieu(ws, r, 0, { font: { italic: r === 5, bold: r === 4 }, alignment: { horizontal: 'center' } }));
-            keBang(ws, 6, dongTong, 0, W - 1, 6, 9);
-            for (let c = 0; c < W; c++) datKieu(ws, 9, c, { font: { bold: false, italic: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'F8FAFC' } } });
+            keBang(ws, 6, dongTong, 0, W2 - 1, 6, 9);
+            for (let c = 0; c < W2; c++) datKieu(ws, 9, c, { font: { bold: false, italic: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'F8FAFC' } } });
             for (let r = hdr; r <= dongTong; r++) {
                 const x = aoa[r] || [];
                 if (x.length <= 2 && x[1]) { datKieu(ws, r, 1, { font: { bold: true, italic: true }, alignment: { wrapText: false } }); continue; }   // tên đơn vị
-                if (!x[0] && x[1] !== undefined && typeof x[4] === 'number') inDamDong(ws, r, 0, W - 1, r === dongTong ? 'DBEAFE' : 'F1F5F9');      // dòng cộng
+                if (typeof x[0] === 'number') datKieu(ws, r, 1, { alignment: { horizontal: 'center', wrapText: false } });                       // mã viên chức
+                else if (!x[0] && typeof x[K(4)] === 'number') inDamDong(ws, r, 0, W2 - 1, r === dongTong ? 'DBEAFE' : 'F1F5F9');               // dòng cộng
             }
             // Tên đơn vị: gộp ô từ cột B tới hết bảng cho dễ đọc
             const gopDV = [];
-            for (let r = hdr; r <= dongTong; r++) { const x = aoa[r] || []; if (x.length <= 2 && x[1]) gopDV.push({ s: { r, c: 1 }, e: { r, c: W - 1 } }); }
+            for (let r = hdr; r <= dongTong; r++) { const x = aoa[r] || []; if (x.length <= 2 && x[1]) gopDV.push({ s: { r, c: 1 }, e: { r, c: W2 - 1 } }); }
             const chu = dongTong + 2;
-            datKieu(ws, chu, 1, { font: { bold: true, italic: true }, alignment: { wrapText: false } });
-            for (let r = chu + 1; r <= range.e.r; r++) [1, 6, 15].forEach(c => { const a = XLSX.utils.encode_cell({ r, c }); if (ws[a]) datKieu(ws, r, c, { font: { bold: r === chu + 2 || r === range.e.r, italic: r === chu + 1 }, alignment: { horizontal: 'center', wrapText: false } }); });
+            datKieu(ws, chu, K(1), { font: { bold: true, italic: true }, alignment: { wrapText: false } });
+            for (let r = chu + 1; r <= range.e.r; r++) [1, 6, 15].map(K).forEach(c => { const a = XLSX.utils.encode_cell({ r, c }); if (ws[a]) datKieu(ws, r, c, { font: { bold: r === chu + 2 || r === range.e.r, italic: r === chu + 1 }, alignment: { horizontal: 'center', wrapText: false } }); });
             ws['!rows'] = []; ws['!rows'][6] = { hpt: 30 }; ws['!rows'][7] = { hpt: 30 }; ws['!rows'][8] = { hpt: 30 };
             const mg = (r1, c1, r2, c2) => ({ s: { r: r1, c: c1 }, e: { r: r2, c: c2 } });
-            ws['!merges'] = [...gopDV, mg(2, 0, 2, W - 1), mg(3, 0, 3, W - 1), mg(4, 0, 4, W - 1), mg(5, 0, 5, W - 1),
-                mg(6, 6, 6, 7), mg(6, 11, 6, 12), mg(6, 15 + off, 6, 17 + off),
-                ...[0, 1, 2, 3, 4, 5, 8, 9, 10, 13, ...(om ? [14] : []), 14 + off, 18 + off, 19 + off, 20 + off].map(c => mg(6, c, 8, c)),
-                mg(7, 15 + off, 8, 15 + off), mg(7, 16 + off, 8, 16 + off), mg(7, 17 + off, 8, 17 + off)];
+            ws['!merges'] = [...gopDV, mg(2, 0, 2, W2 - 1), mg(3, 0, 3, W2 - 1), mg(4, 0, 4, W2 - 1), mg(5, 0, 5, W2 - 1),
+                mg(6, K(6), 6, K(7)), mg(6, K(11), 6, K(12)), mg(6, K(15 + off), 6, K(17 + off)),
+                ...[0, 1, ...[1, 2, 3, 4, 5, 8, 9, 10, 13, ...(om ? [14] : []), 14 + off, 18 + off, 19 + off, 20 + off].map(K)].map(c => mg(6, c, 8, c)),
+                mg(7, K(15 + off), 8, K(15 + off)), mg(7, K(16 + off), 8, K(16 + off)), mg(7, K(17 + off), 8, K(17 + off))];
             return { ws, tongTien, so: stt };
         }
         function themSheetC02(wb, list, m, y) {
