@@ -237,6 +237,9 @@
     </script>
 
     <script>
+        // Mã hiển thị: Mã viên chức (mã thẻ đeo do Sở Y tế cấp) nếu có; chưa có thì dùng Mã NV nội bộ
+        function maHT(u) { return String((u && u.MA_VIEN_CHUC) || '').trim() || String((u && u.MaNV) || ''); }
+        function nhanMa(u) { return String((u && u.MA_VIEN_CHUC) || '').trim() ? 'Mã VC' : 'Mã NV'; }
         /* =====================================================================
            MODULE: QUẢN LÝ THÔNG TIN NHÂN VIÊN (chỉ Admin KHTH và Admin TCHC)
            ===================================================================== */
@@ -346,6 +349,7 @@
             const F = [
                 [1, 'h', '', 'Thông tin cá nhân'],
                 [1, 'nv', 'HoTen', 'Họ và tên *', 'text'],
+                [1, 'nv', 'MA_VIEN_CHUC', 'Mã viên chức (mã thẻ đeo)', 'text'],
                 [1, 'hs', 'HoTenKhaiSinh', 'Họ tên khai sinh (nếu khác)', 'text'],
                 [1, 'hs', 'TenGoiKhac', 'Tên gọi khác', 'text'],
                 [1, 'hs', 'GioiTinh', 'Giới tính', 'select', OPT.GioiTinh],
@@ -599,7 +603,7 @@
                 <table class="w-full text-sm text-left min-w-[1000px]">
                     <thead class="text-xs text-slate-600 bg-slate-50 uppercase border-b">
                         <tr>
-                            <th class="px-3 py-3">Mã NV</th><th class="px-3 py-3">Họ tên</th><th class="px-3 py-3">Khoa / Phòng</th>
+                            <th class="px-3 py-3">Mã VC / NV</th><th class="px-3 py-3">Họ tên</th><th class="px-3 py-3">Khoa / Phòng</th>
                             <th class="px-3 py-3">Chức vụ</th><th class="px-3 py-3">Chức danh NN</th><th class="px-3 py-3 text-center">Bậc / HS</th>
                             <th class="px-3 py-3">Bắt đầu làm việc</th><th class="px-3 py-3">CCHN</th><th class="px-3 py-3">Trạng thái</th><th class="px-3 py-3 text-right"></th>
                         </tr>
@@ -700,7 +704,7 @@
                     if (ft === 'nghi' && !u.NgayNghi) return false;
                     if (applyQuick && S.quick && !nhacHan(u, hs)[S.quick]) return false;
                     if (!kw) return true;
-                    return `${u.MaNV} ${u.HoTen} ${u.SDT || ''} ${u.CCCD || ''} ${u.CCHN || ''} ${u.BHXH || ''}`.toLowerCase().includes(kw);
+                    return `${u.MaNV} ${u.MA_VIEN_CHUC || ''} ${u.HoTen} ${u.SDT || ''} ${u.CCCD || ''} ${u.CCHN || ''} ${u.BHXH || ''}`.toLowerCase().includes(kw);
                 }));
             }
 
@@ -737,7 +741,7 @@
                     const tt = u.NgayNghi ? `<span class="text-[11px] bg-red-100 text-red-700 px-2 py-0.5 rounded">Nghỉ ${d2vn(u.NgayNghi)}</span>`
                         : `<span class="text-[11px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded">${esc(hs.TrangThaiCongTac || 'Đang làm việc')}</span>`;
                     return head + `<tr class="border-b hover:bg-slate-50 ${u.NgayNghi ? 'opacity-60' : ''}">
-                <td class="px-3 py-2 font-medium text-slate-700">${esc(u.MaNV)}</td>
+                <td class="px-3 py-2 font-medium text-slate-700 whitespace-nowrap" title="Mã NV nội bộ: ${esc(u.MaNV)}">${esc(maHT(u))}</td>
                 <td class="px-3 py-2"><div class="font-medium">${esc(u.HoTen)}</div><div class="text-[11px] text-slate-500">${esc(hs.GioiTinh || '')}${hs.NgaySinh ? ' · ' + d2vn(hs.NgaySinh) : ''}${u.SDT ? ' · ' + esc(formatSDT(u.SDT)) : ''}</div></td>
                 <td class="px-3 py-2 text-xs max-w-[180px]">${esc(tenKhoa(u.MaKhoa))}</td>
                 <td class="px-3 py-2 text-xs">${cv && cv.MaChucVu !== 'KHONG' ? esc(cv.TenChucVu) : '<span class="text-slate-400">—</span>'}</td>
@@ -866,7 +870,7 @@
                 S.current = String(maNV); S.qt = []; S.tep = []; S.tepFolders = []; S.tepTarget = ''; S.tepNewPrefix = ''; S.tepRename = ''; S.tepOpen = {};
                 const hs = S.hoso[S.current] || {};
 
-                $('hsnv-title').textContent = `${u.HoTen} · ${u.MaNV}`;
+                $('hsnv-title').textContent = `${u.HoTen} · ${maHT(u)}`;
                 $('hsnv-subtitle').textContent = tenKhoa(u.MaKhoa) + (u.Role ? ` · Quyền: ${u.Role}` : '');
                 $('hsnv-updated').textContent = hs.NgayCapNhat ? `Cập nhật lần cuối: ${new Date(hs.NgayCapNhat).toLocaleString('vi-VN')}${hs.NguoiCapNhat ? ' bởi ' + hs.NguoiCapNhat : ''}` : (hs.MaNV ? '' : 'Chưa có hồ sơ - nhập và bấm Lưu để tạo mới.');
                 $('hsnv-avatar').innerHTML = '<i data-lucide="user" class="w-6 h-6"></i>';
@@ -1700,7 +1704,7 @@
                 try { await ensureXLSX(); } catch (e) { return showToast(e.message, 'error'); }
                 const rows = list.map((u, i) => {
                     const hs = S.hoso[u.MaNV] || {};
-                    const o = { 'STT': i + 1, 'Đơn vị': donVi(u).ten, 'Mã NV': u.MaNV, 'Khoa / Phòng': tenKhoa(u.MaKhoa) };
+                    const o = { 'STT': i + 1, 'Đơn vị': donVi(u).ten, 'Mã VC / NV': maHT(u), 'Khoa / Phòng': tenKhoa(u.MaKhoa) };
                     FIELDS.forEach(f => {
                         const [, , key, label, type] = f; let v = fieldVal(u, hs, f);
                         if (type === 'date') v = d2vn(v);
@@ -1718,7 +1722,7 @@
                     o['Thực lĩnh ước tính'] = Math.round(r.thucLinh);
                     o['Ngày nghỉ hưu dự kiến'] = d2vn(dateToStr(ngayNghiHuu(hs.NgaySinh, hs.GioiTinh)));
                     // Đưa các cột chính lên đầu
-                    const dau = ['STT', 'Đơn vị', 'Mã NV', 'Họ và tên', 'Chức vụ', 'Chức danh nghề nghiệp', 'Mã số CDNN', 'Khoa / Phòng'];
+                    const dau = ['STT', 'Đơn vị', 'Mã VC / NV', 'Họ và tên', 'Chức vụ', 'Chức danh nghề nghiệp', 'Mã số CDNN', 'Khoa / Phòng'];
                     const out = {}; dau.forEach(k => { if (k in o) out[k] = o[k]; }); Object.keys(o).forEach(k => { if (!(k in out)) out[k] = o[k]; });
                     return out;
                 });

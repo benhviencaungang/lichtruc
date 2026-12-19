@@ -321,6 +321,9 @@
     <!-- =================== HẾT FOOTER =================== -->
 
     <script>
+        // Mã hiển thị: Mã viên chức (mã thẻ đeo do Sở Y tế cấp) nếu có; chưa có thì dùng Mã NV nội bộ
+        function maHT(u) { return String((u && u.MA_VIEN_CHUC) || '').trim() || String((u && u.MaNV) || ''); }
+        function nhanMa(u) { return String((u && u.MA_VIEN_CHUC) || '').trim() ? 'Mã VC' : 'Mã NV'; }
         // =====================================================================
         // TIỆN ÍCH CHUNG
         // =====================================================================
@@ -663,7 +666,7 @@
 
             const dv = donVi(u);
             return {
-                MaNV: u.MaNV, HoTen: u.HoTen, DonVi: dv.ten, DonViKey: dv.key, KhoaChamCong: cc ? [...cc.khoa].join(', ') : '',
+                MaNV: u.MaNV, MA_VIEN_CHUC: String(u.MA_VIEN_CHUC || '').trim(), HoTen: u.HoTen, DonVi: dv.ten, DonViKey: dv.key, KhoaChamCong: cc ? [...cc.khoa].join(', ') : '',
                 ChucVu: cvObj && cvObj.MaChucVu !== 'KHONG' ? cvObj.TenChucVu : '', ChucDanh: (findCD(hs.MaCDNN) || {}).TenCDNN || '',
                 HS_TN: R.tinhTrachNhiem === false ? 0 : +hs.PC_TrachNhiem || 0, HS_DH: R.tinhDocHai === false ? 0 : +hs.PC_DocHai || 0, HS_KV: R.tinhKhuVuc === false ? 0 : +hs.PC_KhuVuc || 0,
                 HSL: hsl, PCCV: pccv, VK: +hs.PC_VuotKhung || 0, UuDai: +hs.PC_UuDaiNghe || 0, LCS, ...Object.fromEntries(Object.entries(c).map(([k, v]) => ['c_' + k, r0(v)])),
@@ -794,7 +797,7 @@
         const isLocked = () => BL && BL.TrangThai === 'Đã chốt';
         function visibleRows() {
             const k = $('sel-khoa').value, q = foldVN($('q').value.trim());
-            return ROWS.filter(r => (!k || r.DonViKey === k) && (!q || foldVN(`${r.MaNV} ${r.HoTen}`).includes(q)));
+            return ROWS.filter(r => (!k || r.DonViKey === k) && (!q || foldVN(`${r.MaNV} ${r.MA_VIEN_CHUC || ''} ${r.HoTen}`).includes(q)));
         }
         function fillKhoaFilter() {
             const sel = $('sel-khoa'), cur = sel.value, seen = new Map();
@@ -884,7 +887,7 @@
             const row = (l, v, cls = '') => `<tr class="${cls}"><td class="py-1 pr-3">${l}</td><td class="py-1 text-right whitespace-nowrap">${v}</td></tr>`;
             const demTxt = Object.entries(r.Dem || {}).map(([k, v]) => `${esc(k)}: ${fmtN(v)}`).join(' · ') || 'Không có';
             return `<div class="phieu border border-slate-300 rounded-lg p-4 text-sm bg-white">
-                <div class="flex justify-between text-xs mb-2"><div class="font-bold">BVĐKKV CẦU NGANG<br><span class="font-normal">${esc(r.DonVi)}</span></div><div class="text-right">Mã NV: <b>${esc(r.MaNV)}</b></div></div>
+                <div class="flex justify-between text-xs mb-2"><div class="font-bold">BVĐKKV CẦU NGANG<br><span class="font-normal">${esc(r.DonVi)}</span></div><div class="text-right">${nhanMa(r)}: <b>${esc(maHT(r))}</b></div></div>
                 <h2 class="text-center font-bold text-base uppercase">Phiếu lương tháng ${String(m).padStart(2, '0')}/${y}</h2>
                 <p class="text-center mb-3"><b>${esc(r.HoTen)}</b>${r.ChucVu ? ' · ' + esc(r.ChucVu) : ''}${r.ChucDanh ? ' · ' + esc(r.ChucDanh) : ''}</p>
                 <table class="w-full text-[13px]">
@@ -1175,13 +1178,13 @@
         function exportTong() {
             const list = visibleRows(); if (!list.length) return showToast('Chưa có dữ liệu lương.', 'warning');
             const m = +$('sel-month').value, y = +$('sel-year').value;
-            const H = ['STT', 'Mã NV', 'Họ và tên', 'Đơn vị', 'Chức vụ', 'Chức danh', 'Hệ số lương', 'PC chức vụ', 'Vượt khung %', 'Ưu đãi nghề %',
+            const H = ['STT', 'Mã VC / NV', 'Họ và tên', 'Đơn vị', 'Chức vụ', 'Chức danh', 'Hệ số lương', 'PC chức vụ', 'Vượt khung %', 'Ưu đãi nghề %',
                 'Lương hệ số', 'PC chức vụ (đ)', 'Vượt khung + bảo lưu', 'Ưu đãi nghề', 'PC trách nhiệm', 'PC độc hại', 'PC khu vực', 'PC khác', 'Cộng lương & PC',
                 'Số ngày tháng', 'Ngày làm việc', 'Công hưởng lương', 'Ngày nghỉ KL/không LD', 'Ngày ốm/thai sản', 'Tiền trừ ngày nghỉ', 'Tiền trực', 'Tiền ăn', 'Truy lĩnh/Thưởng',
                 'Tổng thu nhập', 'BHXH,YT,TN (NLĐ)', 'Công đoàn', 'Khấu trừ khác', 'THỰC LĨNH', 'BHXH chi trả (ước tính)', 'Ký nhận', 'Ghi chú'];
             const aoa = [[`BẢNG THANH TOÁN TIỀN LƯƠNG THÁNG ${String(m).padStart(2, '0')}/${y}`], ['BỆNH VIỆN ĐA KHOA KHU VỰC CẦU NGANG'], [`Lương cơ sở: ${money(+DB.cfg.LuongCoSo)} đ · Trạng thái: ${isLocked() ? 'Đã chốt' : 'Nháp'}`], [], H];
             const moneyIdx = [10, 11, 12, 13, 14, 15, 16, 17, 18, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33];
-            const line = (r, i) => [i, r.MaNV, r.HoTen, r.DonVi, r.ChucVu, r.ChucDanh, r.HSL, r.PCCV, r.VK, r.UuDai,
+            const line = (r, i) => [i, maHT(r), r.HoTen, r.DonVi, r.ChucVu, r.ChucDanh, r.HSL, r.PCCV, r.VK, r.UuDai,
                 r.c_luong, r.c_chucVu, r.c_vuotKhung + r.c_baoLuu, r.c_uuDai, r.c_trachNhiem, r.c_docHai, r.c_khuVuc, r.PCKhac, r.TheoLuong + r.PCKhac,
                 r.Chuan, r.ChuanCaNhan, r.CongHuong, r.NTru, r.NBHXH, r.TienTru + r.TienBHXH + r.TienNgoai, r.TienTruc, r.TienAn || 0, r.TruyLinh,
                 r.TongThuNhap, r.BaoHiem, r.CongDoan, r.KhauTru, r.ThucLinh, r.BHXHUocTinh, '', [r.GhiChuTay, ...r.CanhBao].filter(Boolean).join('; ')];
@@ -1208,8 +1211,8 @@
 
             // Sheet 3: ngày công theo ký hiệu
             const syms = [...new Set(list.flatMap(r => Object.keys(r.Dem || {})))].sort();
-            const aoa3 = [['NGÀY CÔNG THEO KÝ HIỆU THÁNG ' + `${String(m).padStart(2, '0')}/${y}`], [], ['STT', 'Mã NV', 'Họ và tên', 'Đơn vị', ...syms, 'Ngày bị trừ', 'Ngày BHXH trả']];
-            list.forEach((r, ix) => aoa3.push([ix + 1, r.MaNV, r.HoTen, r.DonVi, ...syms.map(k => r.Dem[k] || ''), r.NgayTru.join(', '), r.NgayBHXH.join(', ')]));
+            const aoa3 = [['NGÀY CÔNG THEO KÝ HIỆU THÁNG ' + `${String(m).padStart(2, '0')}/${y}`], [], ['STT', 'Mã VC / NV', 'Họ và tên', 'Đơn vị', ...syms, 'Ngày bị trừ', 'Ngày BHXH trả']];
+            list.forEach((r, ix) => aoa3.push([ix + 1, maHT(r), r.HoTen, r.DonVi, ...syms.map(k => r.Dem[k] || ''), r.NgayTru.join(', '), r.NgayBHXH.join(', ')]));
             const ws3 = sheetFromAoa(aoa3, [5, 11, 24, 22, ...syms.map(() => 6), 30, 30], [], 2);
 
             const wb = XLSX.utils.book_new();
@@ -1225,7 +1228,7 @@
             const list = visibleRows(); if (!list.length) return showToast('Chưa có dữ liệu lương.', 'warning');
             const m = +$('sel-month').value, y = +$('sel-year').value, wb = XLSX.utils.book_new(), used = new Set();
             list.forEach((r, i) => {
-                const aoa = [['BVĐKKV CẦU NGANG', '', r.DonVi], [`PHIẾU LƯƠNG THÁNG ${String(m).padStart(2, '0')}/${y}`], [`Họ tên: ${r.HoTen}`, '', `Mã NV: ${r.MaNV}`], [`Chức vụ / chức danh: ${[r.ChucVu, r.ChucDanh].filter(Boolean).join(' - ')}`], [],
+                const aoa = [['BVĐKKV CẦU NGANG', '', r.DonVi], [`PHIẾU LƯƠNG THÁNG ${String(m).padStart(2, '0')}/${y}`], [`Họ tên: ${r.HoTen}`, '', `${nhanMa(r)}: ${maHT(r)}`], [`Chức vụ / chức danh: ${[r.ChucVu, r.ChucDanh].filter(Boolean).join(' - ')}`], [],
                 ['Khoản', 'Số tiền (đ)'],
                 ['Hệ số lương / PC chức vụ / Vượt khung %', `${r.HSL} / ${r.PCCV} / ${r.VK}`], ['Lương cơ sở', r.LCS],
                 ['1. Lương theo hệ số', r.c_luong], ['2. Phụ cấp chức vụ', r.c_chucVu], ['3. Vượt khung + bảo lưu', r.c_vuotKhung + r.c_baoLuu],
