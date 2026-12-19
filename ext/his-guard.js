@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.10.1',
+    VERSION: '3.10.3',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -664,6 +664,73 @@
     target.body.appendChild(host);
   }
 
+
+  // =================================================================
+  // KIỂM TRA LOẠI BỆNH ÁN THEO KHOA (#cboLOAIBENHANID)
+  // Khoa đang đăng nhập HIS -> loại bệnh án phải chọn. Chọn khác: báo đỏ cạnh ô và hỏi lại khi bấm Lưu.
+  // Khoa không có trong bảng dưới, hoặc danh sách không có loại tương ứng -> không kiểm tra.
+  // Khoa Sản / Gây mê: tạm dừng như các kiểm tra khác.
+  // =================================================================
+  const LOAI_BA_THEO_KHOA = [
+    // [điều kiện theo tên khoa (đã bỏ dấu), chữ phải có trong loại bệnh án, tên hiển thị]
+    [t => coTu(t, 'nhi'), ['nhi khoa'], 'Bệnh án nhi khoa'],
+    [t => coTu(t, 'truyen nhiem') || coTu(t, 'nhiem'), ['truyen nhiem'], 'Bệnh án truyền nhiễm'],
+    [t => coTu(t, 'ngoai'), ['ngoai khoa'], 'Bệnh án ngoại khoa'],
+    [t => coTu(t, 'noi'), ['noi khoa'], 'Bệnh án nội khoa'],
+    [t => coTu(t, 'yhct') || coTu(t, 'y hoc co truyen') || coTu(t, 'dong y'), ['y hoc co truyen', 'yhct'], 'Bệnh án y học cổ truyền'],
+    [t => coTu(t, 'phuc hoi chuc nang') || coTu(t, 'phcn'), ['phuc hoi chuc nang'], 'Bệnh án phục hồi chức năng'],
+    [t => coTu(t, 'mat') && !coTu(t, 'ham'), [' mat'], 'Bệnh án mắt'],
+    [t => coTu(t, 'tai mui hong') || coTu(t, 'tmh'), ['tai mui hong'], 'Bệnh án tai mũi họng'],
+    [t => coTu(t, 'rang ham mat') || coTu(t, 'rhm'), ['rang ham mat'], 'Bệnh án răng hàm mặt'],
+    [t => coTu(t, 'da lieu'), ['da lieu'], 'Bệnh án da liễu'],
+  ];
+  function kiemLoaiBA(doc) {
+    const sel = doc.getElementById('cboLOAIBENHANID');
+    if (!sel) return null;
+    const khoa = deptHIS(doc);
+    if (!khoa || laKhoaTamDung(khoa)) return null;
+    const hop = LOAI_BA_THEO_KHOA.filter(r => r[0](khoa));
+    if (!hop.length) return null;
+    const tu = [].concat(...hop.map(r => r[1]));
+    const coChu = o => { const t = ' ' + norm(o ? o.text : '').replace(/[^a-z0-9]+/g, ' ') + ' '; return tu.some(k => t.includes(k)); };
+    if (![...sel.options].some(coChu)) return null;          // danh sách không có loại của khoa -> bỏ qua
+    const dang = sel.selectedOptions[0];
+    if (!dang || !sel.value) return { sai: true, khoa, can: hop.map(r => r[2]).join(' / '), dang: '(chưa chọn)' };
+    return { sai: !coChu(dang), khoa, can: hop.map(r => r[2]).join(' / '), dang: dang.text.trim() };
+  }
+  function hienLoaiBA(doc) {
+    const sel = doc.getElementById('cboLOAIBENHANID'); if (!sel) return;
+    const kq = kiemLoaiBA(doc);
+    let box = doc.getElementById('lt-loaiba');
+    if (!kq || !kq.sai) { if (box) box.remove(); sel.style.outline = ''; }
+    else {
+      if (!box) {
+        box = doc.createElement('div'); box.id = 'lt-loaiba';
+        box.style.cssText = 'margin-top:3px;padding:3px 6px;border-radius:4px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font:12px/1.4 Arial,sans-serif';
+        sel.insertAdjacentElement('afterend', box);
+      }
+      const txt = '⛔ ' + kq.khoa + ' phải chọn "' + kq.can + '" (đang chọn: ' + kq.dang + ')';
+      if (box.textContent !== txt) box.textContent = txt;
+      sel.style.outline = '2px solid #dc2626';
+    }
+    if (!doc.__ltLoaiBA) {
+      doc.__ltLoaiBA = true;
+      sel.addEventListener('change', () => hienLoaiBA(doc));
+      // Bấm Lưu khi chọn sai loại -> hỏi lại; bấm "Hủy" thì không lưu
+      doc.addEventListener('click', ev => {
+        const b = ev.target && ev.target.closest && ev.target.closest('button,input[type=button],input[type=submit],a');
+        if (!b) return;
+        const chu = norm(b.value || b.textContent || b.title || '').trim();
+        if (!/^luu\b/.test(chu) && !/\bluu\b/.test(chu)) return;
+        const k = kiemLoaiBA(doc);
+        if (!k || !k.sai) return;
+        const ok = (doc.defaultView || window).confirm('KIỂM TRA LOẠI BỆNH ÁN\n\n' + k.khoa + ' phải chọn: ' + k.can +
+          '\nĐang chọn: ' + k.dang + '\n\nBấm "Hủy" để quay lại chọn đúng loại bệnh án.\nBấm "OK" nếu vẫn muốn lưu.');
+        if (!ok) { ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation(); try { doc.getElementById('cboLOAIBENHANID').focus(); } catch (e) { } }
+      }, true);
+    }
+  }
+
   // =================================================================
   // Tìm form ở trang hiện tại và trong mọi khung iframe cùng tên miền
   // =================================================================
@@ -672,6 +739,7 @@
     try {
       const root = doc.documentElement;
       if (doc.getElementById('footer-content-fullname')) checkRaTruc(doc);
+      if (doc.getElementById('cboLOAIBENHANID')) hienLoaiBA(doc);
       if (root && KEYS.some(k => doc.getElementById(FIELDS[k].sel)) && !root.hasAttribute('data-lt-guard')) {
         root.setAttribute('data-lt-guard', CFG.VERSION);
         attach(doc);
