@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.10.3',
+    VERSION: '3.10.4',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -667,7 +667,7 @@
 
   // =================================================================
   // KIỂM TRA LOẠI BỆNH ÁN THEO KHOA (#cboLOAIBENHANID)
-  // Khoa đang đăng nhập HIS -> loại bệnh án phải chọn. Chọn khác: báo đỏ cạnh ô và hỏi lại khi bấm Lưu.
+  // Khoa đang đăng nhập HIS -> loại bệnh án phải chọn. Chọn khác: báo đỏ ngay dưới ô (chỉ cảnh báo, không chặn thao tác).
   // Khoa không có trong bảng dưới, hoặc danh sách không có loại tương ứng -> không kiểm tra.
   // Khoa Sản / Gây mê: tạm dừng như các kiểm tra khác.
   // =================================================================
@@ -698,39 +698,25 @@
     if (!dang || !sel.value) return { sai: true, khoa, can: hop.map(r => r[2]).join(' / '), dang: '(chưa chọn)' };
     return { sai: !coChu(dang), khoa, can: hop.map(r => r[2]).join(' / '), dang: dang.text.trim() };
   }
+  // Chỉ HIỂN THỊ cảnh báo ngay dưới ô "Loại bệnh án" (không chặn, không hỏi lại khi bấm Lưu/In/Xem bìa)
   function hienLoaiBA(doc) {
     const sel = doc.getElementById('cboLOAIBENHANID'); if (!sel) return;
+    const khoa = deptHIS(doc);
+    if (khoa && laKhoaTamDung(khoa)) { const b0 = doc.getElementById('lt-loaiba'); if (b0) b0.remove(); return; }
     const kq = kiemLoaiBA(doc);
+    const dang = sel.value && sel.selectedOptions[0] ? sel.selectedOptions[0].text.trim() : '(chưa chọn)';
+    let mau, txt;
+    if (kq && kq.sai) { mau = ['#fef2f2', '#fca5a5', '#b91c1c']; txt = '⛔ CHỌN SAI LOẠI BỆNH ÁN: ' + kq.khoa + ' phải chọn "' + kq.can + '" – đang chọn: ' + dang; }
+    else if (kq) { mau = ['#f0fdf4', '#86efac', '#166534']; txt = '✓ Loại bệnh án: ' + dang + ' – đúng với ' + kq.khoa; }
+    else { mau = ['#eff6ff', '#93c5fd', '#1e40af']; txt = 'ⓘ Đang chọn: ' + dang + ' – kiểm tra đúng loại bệnh án trước khi thao tác'; }
     let box = doc.getElementById('lt-loaiba');
-    if (!kq || !kq.sai) { if (box) box.remove(); sel.style.outline = ''; }
-    else {
-      if (!box) {
-        box = doc.createElement('div'); box.id = 'lt-loaiba';
-        box.style.cssText = 'margin-top:3px;padding:3px 6px;border-radius:4px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font:12px/1.4 Arial,sans-serif';
-        sel.insertAdjacentElement('afterend', box);
-      }
-      const txt = '⛔ ' + kq.khoa + ' phải chọn "' + kq.can + '" (đang chọn: ' + kq.dang + ')';
-      if (box.textContent !== txt) box.textContent = txt;
-      sel.style.outline = '2px solid #dc2626';
-    }
-    if (!doc.__ltLoaiBA) {
-      doc.__ltLoaiBA = true;
-      sel.addEventListener('change', () => hienLoaiBA(doc));
-      // Bấm Lưu khi chọn sai loại -> hỏi lại; bấm "Hủy" thì không lưu
-      doc.addEventListener('click', ev => {
-        const b = ev.target && ev.target.closest && ev.target.closest('button,input[type=button],input[type=submit],a');
-        if (!b) return;
-        const chu = norm(b.value || b.textContent || b.title || '').trim();
-        if (!/^luu\b/.test(chu) && !/\bluu\b/.test(chu)) return;
-        const k = kiemLoaiBA(doc);
-        if (!k || !k.sai) return;
-        const ok = (doc.defaultView || window).confirm('KIỂM TRA LOẠI BỆNH ÁN\n\n' + k.khoa + ' phải chọn: ' + k.can +
-          '\nĐang chọn: ' + k.dang + '\n\nBấm "Hủy" để quay lại chọn đúng loại bệnh án.\nBấm "OK" nếu vẫn muốn lưu.');
-        if (!ok) { ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation(); try { doc.getElementById('cboLOAIBENHANID').focus(); } catch (e) { } }
-      }, true);
-    }
+    if (!box) { box = doc.createElement('div'); box.id = 'lt-loaiba'; sel.insertAdjacentElement('afterend', box); }
+    const css = 'margin-top:3px;padding:4px 8px;border-radius:4px;font:600 12px/1.4 Arial,sans-serif;background:' + mau[0] + ';border:1px solid ' + mau[1] + ';color:' + mau[2];
+    if (box.style.cssText !== css) box.style.cssText = css;
+    if (box.textContent !== txt) box.textContent = txt;
+    sel.style.outline = kq && kq.sai ? '2px solid #dc2626' : '';
+    if (!sel.__ltLoaiBA) { sel.__ltLoaiBA = true; sel.addEventListener('change', () => hienLoaiBA(doc)); }
   }
-
   // =================================================================
   // Tìm form ở trang hiện tại và trong mọi khung iframe cùng tên miền
   // =================================================================
