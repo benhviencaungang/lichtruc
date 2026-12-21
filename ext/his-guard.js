@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.10.4',
+    VERSION: '3.10.6',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -676,8 +676,8 @@
     [t => coTu(t, 'nhi'), ['nhi khoa'], 'Bệnh án nhi khoa'],
     [t => coTu(t, 'truyen nhiem') || coTu(t, 'nhiem'), ['truyen nhiem'], 'Bệnh án truyền nhiễm'],
     [t => coTu(t, 'ngoai'), ['ngoai khoa'], 'Bệnh án ngoại khoa'],
-    [t => coTu(t, 'noi'), ['noi khoa'], 'Bệnh án nội khoa'],
-    [t => coTu(t, 'yhct') || coTu(t, 'y hoc co truyen') || coTu(t, 'dong y'), ['y hoc co truyen', 'yhct'], 'Bệnh án y học cổ truyền'],
+    [t => coTu(t, 'noi') || coTu(t, 'cap cuu') || coTu(t, 'hoi suc') || coTu(t, 'hscc'), ['noi khoa'], 'Bệnh án nội khoa'],   // Nội, Cấp cứu, Hồi sức
+    [t => coTu(t, 'yhct') || coTu(t, 'y hoc co truyen') || coTu(t, 'dong y'), ['phuc hoi chuc nang'], 'Bệnh án phục hồi chức năng'],   // YHCT dùng bệnh án PHCN
     [t => coTu(t, 'phuc hoi chuc nang') || coTu(t, 'phcn'), ['phuc hoi chuc nang'], 'Bệnh án phục hồi chức năng'],
     [t => coTu(t, 'mat') && !coTu(t, 'ham'), [' mat'], 'Bệnh án mắt'],
     [t => coTu(t, 'tai mui hong') || coTu(t, 'tmh'), ['tai mui hong'], 'Bệnh án tai mũi họng'],
