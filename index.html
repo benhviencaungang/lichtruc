@@ -1423,13 +1423,19 @@
                         <label class="flex items-center space-x-2 cursor-pointer">
                             <input type="checkbox" id="u-danghi" class="w-4 h-4 text-red-600 rounded focus:ring-red-500"
                                 onchange="document.getElementById('wrap-ngaynghi').classList.toggle('hidden', !this.checked)">
-                            <span class="text-sm font-bold text-red-700">Đã nghỉ việc</span>
+                            <span class="text-sm font-bold text-red-700">Đã nghỉ việc / nghỉ hưu</span>
                         </label>
+                        <p class="text-[11px] text-red-600 mt-1">Hồ sơ nhân viên tự chuyển "Trạng thái công tác" theo ngày nghỉ này, không cần nhập lại.</p>
                         <div id="wrap-ngaynghi" class="hidden mt-2">
                             <label class="block text-xs font-medium text-red-600 mb-1">Chọn ngày nghỉ</label>
                             <input type="date" id="u-ngaynghi"
                                 class="w-full px-3 py-2 border border-red-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-red-500">
                         </div>
+                    </div>
+
+                    <div class="bg-blue-50 border border-blue-100 rounded-lg p-3 text-xs text-blue-800 flex flex-wrap items-center justify-between gap-2">
+                        <span><b class="text-blue-600">⇄</b> Ô có dấu này <b>dùng chung với Hồ sơ nhân viên</b>: nhập một nơi, nơi kia tự có, không cần điền hai lần.</span>
+                        <a id="u-hoso-link" href="#" class="hidden px-3 py-1.5 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 whitespace-nowrap">Mở hồ sơ đầy đủ →</a>
                     </div>
 
                     <div class="bg-slate-50 p-4 rounded-lg border">
@@ -4124,6 +4130,16 @@
             const isKhoaAdmin = currentUser && currentUser.Role === 'Admin_Khoa';
 
             populateDeptDropdown();
+
+            // Đánh dấu ⇄ các ô dùng chung với Hồ sơ nhân viên (QuanLyNV.html) và nút mở hồ sơ đầy đủ (Admin KHTH / Admin TCHC)
+            ['u-hoten', 'u-mavc', 'u-dantoc', 'u-sdt', 'u-email', 'u-ngayvaolam', 'u-cccd', 'u-bhxh', 'u-cchn', 'u-cchs'].forEach(id => {
+                const el = document.getElementById(id); if (!el) return;
+                const lb = el.type === 'checkbox' ? el.closest('label') : el.closest('div')?.querySelector('label');
+                if (lb && !lb.querySelector('.u-chung')) lb.insertAdjacentHTML('beforeend', ' <span class="u-chung text-blue-600 font-bold" title="Dùng chung với Hồ sơ nhân viên">⇄</span>');
+            });
+            const coHoSo = currentUser && (currentUser.Role === 'Admin_KHTH' || (currentUser.Role === 'Admin_Khoa' && (currentUser.KhoaList || []).includes('TOCHUCHANHCHANH')));
+            const linkHS = document.getElementById('u-hoso-link');
+            if (linkHS) { linkHS.classList.toggle('hidden', !(maNV && coHoSo)); linkHS.href = maNV ? 'QuanLyNV.html?ma=' + encodeURIComponent(maNV) : '#'; }
 
             // --- RENDER DÂN TỘC ---
             const selDanToc = document.getElementById('u-dantoc');

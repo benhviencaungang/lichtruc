@@ -699,21 +699,10 @@
             });
         }
 
+        // Quyền KHTH ở phiếu bồi dưỡng trực: chỉ tài khoản Admin KHTH.
+        // (Admin TCHC không còn duyệt / rút lại phiếu bồi dưỡng trực – chỉ làm phiếu của khoa mình như Admin khoa khác)
         function isGlobalAdmin() {
-            if (!currentUser) return false;
-            if (currentUser.Role === 'Admin_KHTH') return true;
-            if (currentUser.Role === 'Admin_Khoa') {
-                if (currentUser.KhoaList && currentUser.KhoaList.length > 0) {
-                    return currentUser.KhoaList.some(k => {
-                        if (!k) return false;
-                        const upperK = k.toUpperCase();
-                        if (upperK.includes('TỔ CHỨC') || upperK.includes('HÀNH CHÍNH') || upperK.includes('TCHC')) return true;
-                        const cleanK = upperK.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").replace(/[^a-zA-Z0-9]/g, "");
-                        return cleanK.includes('TOCHUCHANHCHANH');
-                    });
-                }
-            }
-            return false;
+            return !!currentUser && currentUser.Role === 'Admin_KHTH';
         }
 
         function checkAuth() {

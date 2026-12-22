@@ -803,7 +803,10 @@
                 return `<button onclick="${fn}(${i})" data-tab="${i}" class="px-3 py-2 text-sm whitespace-nowrap rounded-t-lg border-b-2 ${active ? 'border-medical-600 text-medical-700 font-semibold bg-medical-50' : 'border-transparent text-slate-600 hover:bg-slate-50'}">${esc(i === 0 ? '' : TABS[i])}</button>`;
             }
 
-            function inputHtml(f, val) {
+            // Ô thuộc bảng NhanVien (src 'nv') dùng chung với Quản lý nhân sự ở trang chính
+            const CHUNG_NS = ['HoTen', 'MA_VIEN_CHUC', 'dantoc', 'SDT', 'Email', 'CCCD', 'BHXH', 'CCHN', 'NgayVaoLam', 'NgayNghi', 'ChungChiHS'];
+            function inputHtml(f0, val) {
+                const f = CHUNG_NS.includes(f0[2]) ? [...f0.slice(0, 3), f0[3] + ' ⇄', ...f0.slice(4)] : f0;
                 const [, src, key, label, type, opts, wide] = f;
                 const id = `hsf-${key}`;
                 const cls = 'w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-medical-500';
@@ -905,9 +908,41 @@
                 document.querySelector('[data-pane="4"]').addEventListener('input', () => { calcBox(); hienChuKy(); });
                 document.querySelector('[data-pane="4"]').addEventListener('change', hienChuKy);
                 calcBox(); hienChuKy();
+                noiTrangThaiNghi(true);
                 $('hsnv-modal').classList.remove('hidden');
                 icons();
                 loadSub();
+            }
+
+            // ---------- TRẠNG THÁI CÔNG TÁC <-> NGÀY NGHỈ (cột NgayNghi dùng chung với Quản lý nhân sự) ----------
+            // Có ngày nghỉ  -> trạng thái "Đã nghỉ việc" (hoặc giữ "Đã nghỉ hưu"); bỏ ngày nghỉ -> "Đang làm việc".
+            // Chọn trạng thái còn làm việc -> xóa ngày nghỉ; chọn đã nghỉ mà chưa có ngày -> nhắc nhập ngày.
+            const TT_NGHI = ['Đã nghỉ việc', 'Đã nghỉ hưu'];
+            function nhacNghi(msg, loi) {
+                const tt = $('hsf-TrangThaiCongTac'); if (!tt) return;
+                let h = $('hsf-tt-hint');
+                if (!h) { h = document.createElement('p'); h.id = 'hsf-tt-hint'; tt.insertAdjacentElement('afterend', h); }
+                h.className = 'text-[11px] mt-1 ' + (loi ? 'text-red-600 font-medium' : 'text-blue-600');
+                h.textContent = msg || '';
+            }
+            function noiTrangThaiNghi(lucMo) {
+                const tt = $('hsf-TrangThaiCongTac'), nn = $('hsf-NgayNghi'); if (!tt || !nn) return;
+                const dongBo = (tuNgay) => {
+                    if (nn.value && !TT_NGHI.includes(tt.value)) { tt.value = 'Đã nghỉ việc'; nhacNghi(lucMo && tuNgay ? 'Tự chọn theo ngày nghỉ đã có (nhập ở hồ sơ hoặc Quản lý nhân sự). Bấm Lưu để ghi trạng thái.' : 'Tự chọn theo ngày nghỉ.'); }
+                    else if (!nn.value && TT_NGHI.includes(tt.value)) {
+                        if (tuNgay && !lucMo) { tt.value = 'Đang làm việc'; nhacNghi('Đã bỏ ngày nghỉ nên chuyển về "Đang làm việc".'); }
+                        else nhacNghi('Chưa có ngày nghỉ việc / nghỉ hưu – nhập ở ô "Ngày nghỉ việc / nghỉ hưu".', true);
+                    } else nhacNghi('');
+                };
+                dongBo(true);
+                if (tt.__ltNoi) return; tt.__ltNoi = true;
+                nn.addEventListener('change', () => { lucMo = false; dongBo(true); });
+                tt.addEventListener('change', () => {
+                    lucMo = false;
+                    if (tt.value && !TT_NGHI.includes(tt.value) && nn.value) { nn.value = ''; nhacNghi('Đã xóa ngày nghỉ vì trạng thái là còn công tác.'); return; }
+                    if (TT_NGHI.includes(tt.value) && !nn.value) { nhacNghi('Nhập ngày nghỉ việc / nghỉ hưu.', true); nn.focus(); return; }
+                    nhacNghi('');
+                });
             }
 
             function fillBac(keepSaved) {
@@ -1004,6 +1039,7 @@
                 const ck = chuKyTrenForm();
                 if (ck.daQuaKy) { hs.NgayHuongBac = ck.hienTai; hs.NgayNangBacTiep = null; }
                 if (!nv.HoTen) return showToast('Họ và tên không được để trống!', 'error');
+                if (TT_NGHI.includes($('hsf-TrangThaiCongTac')?.value) && !$('hsf-NgayNghi')?.value) { showTab(2); $('hsf-NgayNghi')?.focus(); return showToast('Trạng thái đã nghỉ: nhập "Ngày nghỉ việc / nghỉ hưu" trước khi lưu.', 'error'); }
                 if (nv.CCCD && !/^\d{12}$/.test(nv.CCCD)) return showToast('Số CCCD phải gồm đúng 12 chữ số!', 'error');
                 const others = S.users.filter(u => String(u.MaNV) !== m);
                 const dup = [];
@@ -2026,6 +2062,9 @@
             }
 
             await HSNV.open();
+            // Mở thẳng hồ sơ khi đến từ Quản lý nhân sự (QuanLyNV.html?ma=<MaNV>)
+            const maMo = new URLSearchParams(location.search).get('ma');
+            if (maMo) HSNV.openProfile(maMo);
         })();
     </script>
     <!-- NOEL 2026: hiệu ứng Giáng sinh (tự tắt sau 31/12). Bỏ: xóa dòng này + file noel.js, hoặc quay về tag truoc-noel-2026 -->
