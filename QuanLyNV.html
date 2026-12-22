@@ -248,7 +248,8 @@
 
             const BUCKET = 'hoso-nhanvien';
             const MAX_FILE_MB = 20;
-            const XLSX_CDN = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+            const XLSX_CDN = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';   // SheetJS + kẻ bảng, font (giống Tính lương)
+            const XLSX_SRI = 'sha384-OUW9euuUyxyHcAhTqbhI+Iyb8LMssXt/cpz0yXhs9UWG2/R/uaWdakx/4cfww7Vb';
 
             const S = {
                 users: [], hoso: {}, cdnn: [], bangLuong: {}, chucVu: [], trinhDo: [],
@@ -1945,10 +1946,78 @@
             function ensureXLSX() {
                 if (window.XLSX) return Promise.resolve();
                 return new Promise((res, rej) => {
-                    const s = document.createElement('script'); s.src = XLSX_CDN;
+                    const s = document.createElement('script'); s.src = XLSX_CDN; s.integrity = XLSX_SRI; s.crossOrigin = 'anonymous';
                     s.onload = res; s.onerror = () => rej(new Error('Không tải được thư viện Excel'));
                     document.head.appendChild(s);
                 });
+            }
+
+            // ---------- XUẤT EXCEL THEO MẪU TÍNH LƯƠNG: chia đơn vị (Ban Giám đốc → KHTH → TCHC → …), mỗi loại nhân sự 1 sheet ----------
+            const LOAI_SHEET = ['Viên chức', 'Hợp đồng', 'HĐ 111', 'Chưa phân loại'];
+            function loaiNhanSuXuat(u, hs) {
+                const f = foldVN(hs.LoaiNhanSu || '');
+                if (/111|dich vu/.test(f)) return 'HĐ 111';
+                if (/^vien chuc|biet phai/.test(f)) return 'Viên chức';
+                if (/hop dong/.test(f)) return 'Hợp đồng';
+                // Chưa chọn "Loại nhân sự": đoán theo loại hợp đồng, rồi theo mã viên chức
+                const h = foldVN(hs.LoaiHopDong || '');
+                if (/dich vu/.test(h)) return 'HĐ 111';
+                if (/^hdlv/.test(h)) return 'Viên chức';
+                if (/^hdld|thu viec/.test(h)) return 'Hợp đồng';
+                if (u.MA_VIEN_CHUC) return 'Viên chức';
+                return 'Chưa phân loại';
+            }
+            const XF = 'Times New Roman', VIEN = { style: 'thin', color: { rgb: '000000' } }, KE = { top: VIEN, bottom: VIEN, left: VIEN, right: VIEN };
+            function oXL(ws, r, c) { const a = XLSX.utils.encode_cell({ r, c }); if (!ws[a]) ws[a] = { t: 's', v: '' }; return ws[a]; }
+            function datKieu(ws, r, c, st) { const o = oXL(ws, r, c); o.s = Object.assign({}, o.s || {}, st, { font: Object.assign({ name: XF, sz: 11 }, (o.s || {}).font, st.font), alignment: Object.assign({ vertical: 'center' }, (o.s || {}).alignment, st.alignment) }); }
+            function sheetHoSo(arr, headers, tenLoai) {
+                const W = headers.length + 1, d0 = new Date();
+                const aoa = [['BỆNH VIỆN ĐA KHOA KHU VỰC CẦU NGANG'], [], ['DANH SÁCH HỒ SƠ NHÂN VIÊN' + (tenLoai === 'Tất cả' ? '' : ' – ' + tenLoai.toUpperCase())],
+                    [`Ngày xuất: ${String(d0.getDate()).padStart(2, '0')}/${String(d0.getMonth() + 1).padStart(2, '0')}/${d0.getFullYear()} · ${arr.length} người`], [], ['STT', ...headers]];
+                const HDR = aoa.length - 1, loaiDong = [];          // loaiDong[r] = 'dv' | 'cong' | 'tong'
+                let last = null, dem = 0, stt = 0;
+                const cong = () => { if (dem) { loaiDong[aoa.length] = 'cong'; aoa.push(['', `Cộng: ${dem} người`]); } };
+                arr.forEach(x => {
+                    if (x.dv.key !== last) { cong(); dem = 0; last = x.dv.key; loaiDong[aoa.length] = 'dv'; aoa.push(['', x.dv.ten + ' :']); }
+                    aoa.push([++stt, ...headers.map(h => x.o[h] ?? '')]); dem++;
+                });
+                cong();
+                loaiDong[aoa.length] = 'tong'; aoa.push(['', `TỔNG CỘNG: ${stt} người`]);
+                const cuoi = aoa.length - 1;
+                const ws = XLSX.utils.aoa_to_sheet(aoa);
+                // Cột số giấy tờ giữ dạng chữ (không mất số 0 đầu); tiền có dấu phân cách
+                const chu = ['Số CCCD (12 số)', 'Mã số BHXH', 'Số điện thoại', 'Số tài khoản', 'Mã số thuế cá nhân', 'Số thẻ BHYT', 'Số CCHN / GPHN', 'SĐT người liên hệ khẩn cấp', 'Mã VC / NV'];
+                const tien = ['Tổng thu nhập ước tính', 'Thực lĩnh ước tính'];
+                for (let r = HDR + 1; r < cuoi; r++) headers.forEach((h, i) => {
+                    const cell = ws[XLSX.utils.encode_cell({ r, c: i + 1 })]; if (!cell || cell.v === '') return;
+                    if (chu.includes(h)) { cell.t = 's'; cell.v = String(cell.v); cell.z = '@'; }
+                    else if (tien.includes(h) && typeof cell.v === 'number') cell.z = '#,##0';
+                });
+                // Font, kẻ bảng, tiêu đề cột, dòng đơn vị / cộng
+                for (let r = 0; r <= cuoi; r++) for (let c = 0; c < W; c++) {
+                    if (r < HDR) { if (ws[XLSX.utils.encode_cell({ r, c })]) datKieu(ws, r, c, {}); continue; }
+                    const o = oXL(ws, r, c), so = typeof o.v === 'number';
+                    if (r === HDR) { datKieu(ws, r, c, { border: KE, font: { bold: true }, fill: { patternType: 'solid', fgColor: { rgb: 'E2E8F0' } }, alignment: { horizontal: 'center', wrapText: true } }); continue; }
+                    const ld = loaiDong[r];
+                    datKieu(ws, r, c, {
+                        border: KE,
+                        font: ld ? { bold: true, italic: ld === 'dv' } : {},
+                        fill: ld === 'tong' ? { patternType: 'solid', fgColor: { rgb: 'DBEAFE' } } : ld === 'cong' ? { patternType: 'solid', fgColor: { rgb: 'F1F5F9' } } : undefined,
+                        alignment: { horizontal: c === 0 ? 'center' : (so ? 'right' : 'left'), wrapText: !ld && !so }
+                    });
+                }
+                datKieu(ws, 0, 0, { font: { bold: true } });
+                datKieu(ws, 2, 0, { font: { bold: true, sz: 14 }, alignment: { horizontal: 'center' } });
+                datKieu(ws, 3, 0, { font: { italic: true }, alignment: { horizontal: 'center' } });
+                const mg = (r1, c1, r2, c2) => ({ s: { r: r1, c: c1 }, e: { r: r2, c: c2 } });
+                ws['!merges'] = [mg(0, 0, 0, 5), mg(2, 0, 2, Math.min(W - 1, 12)), mg(3, 0, 3, Math.min(W - 1, 12))];
+                loaiDong.forEach((ld, r) => { if (ld) ws['!merges'].push(mg(r, 1, r, Math.min(W - 1, 12))); });   // tên đơn vị / dòng cộng gộp ô cho dễ đọc
+                const rong = { 'Họ và tên': 24, 'Mã VC / NV': 16, 'Chức vụ': 18, 'Chức danh nghề nghiệp': 24, 'Khoa / Phòng': 26 };
+                ws['!cols'] = [{ wch: 5 }, ...headers.map(h => ({ wch: rong[h] || Math.min(30, Math.max(11, Math.ceil(h.length * 0.8) + 2)) }))];
+                ws['!rows'] = []; ws['!rows'][HDR] = { hpt: 34 };
+                ws['!freeze'] = { xSplit: 3, ySplit: HDR + 1 };
+                ws['!views'] = [{ state: 'frozen', xSplit: 3, ySplit: HDR + 1 }];
+                return ws;
             }
 
             async function exportExcel() {
@@ -1956,9 +2025,10 @@
                 const list = filteredUsers();
                 if (!list.length) return showToast('Không có dữ liệu để xuất.', 'warning');
                 try { await ensureXLSX(); } catch (e) { return showToast(e.message, 'error'); }
-                const rows = list.map((u, i) => {
+                // Mỗi người: các cột thông tin (giữ như trước, bỏ STT và Đơn vị vì đã có dòng tên đơn vị)
+                const items = list.map(u => {
                     const hs = S.hoso[u.MaNV] || {};
-                    const o = { 'STT': i + 1, 'Đơn vị': donVi(u).ten, 'Mã VC / NV': maHT(u), 'Khoa / Phòng': tenKhoa(u.MaKhoa) };
+                    const o = { 'Mã VC / NV': maHT(u), 'Khoa / Phòng': tenKhoa(u.MaKhoa) };
                     FIELDS.forEach(f => {
                         const [, , key, label, type] = f; let v = fieldVal(u, hs, f);
                         if (type === 'date') v = d2vn(v);
@@ -1975,24 +2045,17 @@
                     o['Tổng thu nhập ước tính'] = Math.round(r.tong);
                     o['Thực lĩnh ước tính'] = Math.round(r.thucLinh);
                     o['Ngày nghỉ hưu dự kiến'] = d2vn(dateToStr(ngayNghiHuu(hs.NgaySinh, hs.GioiTinh)));
-                    // Đưa các cột chính lên đầu
-                    const dau = ['STT', 'Đơn vị', 'Mã VC / NV', 'Họ và tên', 'Chức vụ', 'Chức danh nghề nghiệp', 'Mã số CDNN', 'Khoa / Phòng'];
+                    const dau = ['Mã VC / NV', 'Họ và tên', 'Chức vụ', 'Chức danh nghề nghiệp', 'Mã số CDNN', 'Khoa / Phòng'];
                     const out = {}; dau.forEach(k => { if (k in o) out[k] = o[k]; }); Object.keys(o).forEach(k => { if (!(k in out)) out[k] = o[k]; });
-                    return out;
+                    return { u, dv: donVi(u), loai: loaiNhanSuXuat(u, hs), o: out };
                 });
-                const ws = XLSX.utils.json_to_sheet(rows);
-                const headers = Object.keys(rows[0]);
-                ws['!cols'] = headers.map(h => ({ wch: Math.min(40, Math.max(10, h.length + 2)) }));
-                const textCols = ['Số CCCD (12 số)', 'Mã số BHXH', 'Số điện thoại', 'Số tài khoản', 'Mã số thuế cá nhân', 'Số thẻ BHYT', 'Số CCHN / GPHN', 'SĐT người liên hệ khẩn cấp'];
-                textCols.forEach(h => {
-                    const c = headers.indexOf(h); if (c < 0) return;
-                    for (let r = 1; r <= rows.length; r++) { const cell = ws[XLSX.utils.encode_cell({ r, c })]; if (cell) { cell.t = 's'; cell.v = String(cell.v); cell.z = '@'; } }
-                });
+                const headers = Object.keys(items[0].o);
                 const wb = XLSX.utils.book_new();
-                XLSX.utils.book_append_sheet(wb, ws, 'HoSoNhanVien');
+                const nhom = [['Tất cả', items], ...LOAI_SHEET.map(t => [t, items.filter(x => x.loai === t)])].filter(([t, arr]) => arr.length || t === 'Tất cả');
+                nhom.forEach(([ten, arr]) => XLSX.utils.book_append_sheet(wb, sheetHoSo(arr, headers, ten), ten));
                 XLSX.writeFile(wb, `HoSoNhanVien_${dateToStr(new Date())}.xlsx`);
-                showToast(`Đã xuất ${rows.length} hồ sơ.`);
-                try { await logActivity('Xuất Excel hồ sơ nhân viên', `${rows.length} nhân viên`); } catch (e) { }
+                showToast(`Đã xuất ${items.length} hồ sơ: ` + nhom.slice(1).map(([t, arr]) => `${t} ${arr.length}`).join(', ') + '.');
+                try { await logActivity('Xuất Excel hồ sơ nhân viên', `${items.length} nhân viên`); } catch (e) { }
             }
 
             // ------------------------------------------------------------------ MỞ MODULE
