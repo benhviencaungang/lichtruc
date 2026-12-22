@@ -595,6 +595,7 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 <button onclick="HSNV.openDanhMuc()" class="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 flex items-center shadow-sm text-sm"><i data-lucide="settings-2" class="w-4 h-4 mr-2"></i> Danh mục & cấu hình</button>
+                <button onclick="HSNV.openUuDai()" class="px-4 py-2 bg-white border border-emerald-300 text-emerald-700 rounded-lg hover:bg-emerald-50 flex items-center shadow-sm text-sm"><i data-lucide="percent" class="w-4 h-4 mr-2"></i> Ưu đãi nghề theo phòng</button>
                 <button onclick="HSNV.exportExcel()" class="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 flex items-center shadow text-sm"><i data-lucide="file-spreadsheet" class="w-4 h-4 mr-2"></i> Xuất Excel</button>
             </div>
         </div>
@@ -1961,6 +1962,117 @@
                 } finally { hideGlobalLoading(); }
             }
 
+            // ------------------------------------------------------------------ ƯU ĐÃI NGHỀ THEO PHÒNG (gán hàng loạt)
+            // Chọn đơn vị -> cả phòng được chọn sẵn -> chọn mức chung, bỏ chọn người không áp, hoặc chỉnh riêng từng người -> Lưu.
+            function udOpts(val) {
+                const ds = [...OPT.UuDai]; const v = val === null || val === undefined || val === '' ? '' : String(+val);
+                if (v !== '' && !ds.includes(v)) ds.unshift(v);
+                return `<option value="">--</option>` + ds.map(o => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(o)}%</option>`).join('');
+            }
+            function openUuDai() {
+                if (!isAdmin()) return showToast(NO_PERM, 'error');
+                if (!$('hsnv-ud-modal')) {
+                    const w = document.createElement('div');
+                    w.innerHTML = `<div id="hsnv-ud-modal" class="hidden fixed inset-0 bg-slate-900/60 z-[86] flex items-center justify-center p-2 md:p-4 no-print">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-4xl flex flex-col overflow-hidden" style="max-height:92vh">
+                <div class="px-4 py-3 border-b bg-slate-50 flex items-center justify-between">
+                    <h3 class="font-bold text-slate-800 flex items-center"><i data-lucide="percent" class="w-5 h-5 mr-2 text-emerald-600"></i>Ưu đãi nghề theo phòng</h3>
+                    <button onclick="HSNV.udClose()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+                <div class="p-4 border-b grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    <div class="md:col-span-5"><label class="block text-xs font-medium text-slate-600 mb-1">Khoa / Phòng</label>
+                        <select id="ud-dv" onchange="HSNV.udRender()" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select></div>
+                    <div class="md:col-span-3"><label class="block text-xs font-medium text-slate-600 mb-1">Mức chung cho người được chọn</label>
+                        <select id="ud-chung" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">${udOpts('')}</select></div>
+                    <div class="md:col-span-4 flex gap-2">
+                        <button onclick="HSNV.udApplyChung()" class="flex-1 px-3 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700">Áp cho người được chọn</button>
+                    </div>
+                    <div class="md:col-span-12 flex flex-wrap items-center gap-3 text-xs">
+                        <button onclick="HSNV.udChonTatCa(true)" class="px-2 py-1 border rounded hover:bg-slate-50">Chọn cả phòng</button>
+                        <button onclick="HSNV.udChonTatCa(false)" class="px-2 py-1 border rounded hover:bg-slate-50">Bỏ chọn tất cả</button>
+                        <label class="flex items-center gap-1 text-slate-600"><input id="ud-nghi" type="checkbox" class="w-3.5 h-3.5" onchange="HSNV.udRender()"> Hiện cả người đã nghỉ</label>
+                        <span id="ud-dem" class="ml-auto text-slate-600"></span>
+                    </div>
+                </div>
+                <div id="ud-body" class="flex-1 overflow-y-auto p-4"></div>
+                <div class="px-4 py-3 border-t bg-slate-50 flex items-center justify-between gap-3">
+                    <p class="text-xs text-slate-500">Bỏ chọn ai thì người đó giữ mức riêng. Muốn ai cao / thấp hơn thì chỉnh ở cột "Mức mới" của người đó.</p>
+                    <div class="flex gap-2"><button onclick="HSNV.udClose()" class="px-4 py-2 text-sm bg-slate-200 rounded-lg hover:bg-slate-300">Đóng</button>
+                    <button onclick="HSNV.udSave()" class="px-4 py-2 text-sm bg-medical-600 text-white rounded-lg hover:bg-medical-700 flex items-center"><i data-lucide="save" class="w-4 h-4 mr-2"></i>Lưu</button></div>
+                </div>
+            </div></div>`;
+                    document.body.appendChild(w.firstElementChild);
+                }
+                const dvMap = new Map(); S.users.forEach(u => { const d = donVi(u); if (!dvMap.has(d.key)) dvMap.set(d.key, d); });
+                const ds = [...dvMap.values()].sort((a, b) => cmpKey(a.rank, b.rank));
+                const chon = $('hsnv-f-khoa')?.value || S.udDv || ds[0]?.key || '';
+                $('ud-dv').innerHTML = ds.map(d => `<option value="${esc(d.key)}" ${d.key === chon ? 'selected' : ''}>${esc(d.ten)}</option>`).join('');
+                S.udMoi = {};                                       // MaNV -> mức mới (chuỗi, '' = để trống)
+                S.udBo = new Set();                                 // MaNV đang bỏ chọn (giữ khi bảng vẽ lại)
+                $('hsnv-ud-modal').classList.remove('hidden');
+                udRender(); icons();
+            }
+            function udClose() { $('hsnv-ud-modal')?.classList.add('hidden'); }
+            function udDs() {
+                const k = $('ud-dv').value, nghi = $('ud-nghi').checked; S.udDv = k;
+                return sapXep(S.users.filter(u => donVi(u).key === k && (nghi || !u.NgayNghi)));
+            }
+            const udCu = u => { const v = (S.hoso[u.MaNV] || {}).PC_UuDaiNghe; return v === null || v === undefined || v === '' ? '' : String(+v); };
+            function udDem() {
+                const ds = udDs(), chon = ds.filter(u => $(`ud-c-${u.MaNV}`)?.checked).length;
+                const doi = ds.filter(u => S.udMoi[u.MaNV] !== undefined && S.udMoi[u.MaNV] !== udCu(u)).length;
+                $('ud-dem').innerHTML = `Đang chọn <b>${chon}/${ds.length}</b> người · Sẽ thay đổi <b class="${doi ? 'text-orange-600' : ''}">${doi}</b> người`;
+            }
+            function udRender() {
+                const ds = udDs();
+                if (!ds.length) { $('ud-body').innerHTML = '<div class="text-sm text-slate-500 text-center py-8">Đơn vị này chưa có nhân viên.</div>'; udDem(); return; }
+                $('ud-body').innerHTML = `<table class="w-full text-sm"><thead class="bg-slate-50 text-xs text-slate-600 sticky top-0"><tr>
+                    <th class="p-2 w-8"><input type="checkbox" class="w-4 h-4" ${ds.some(u => S.udBo.has(u.MaNV)) ? '' : 'checked'} onchange="HSNV.udChonTatCa(this.checked)"></th><th class="p-2 text-left">Mã</th><th class="p-2 text-left">Họ và tên</th>
+                    <th class="p-2 text-left">Chức danh nghề nghiệp</th><th class="p-2 text-center w-24">Mức hiện tại</th><th class="p-2 text-center w-32">Mức mới</th></tr></thead><tbody>
+                    ${ds.map(u => {
+                        const cu = udCu(u), moi = S.udMoi[u.MaNV] ?? cu, doi = moi !== cu, cd = findCDNN((S.hoso[u.MaNV] || {}).MaCDNN);
+                        return `<tr id="ud-r-${esc(u.MaNV)}" class="border-t ${doi ? 'bg-amber-50' : ''} ${u.NgayNghi ? 'text-slate-400' : ''}">
+                        <td class="p-2 text-center"><input type="checkbox" id="ud-c-${esc(u.MaNV)}" class="w-4 h-4" ${S.udBo.has(u.MaNV) ? '' : 'checked'} onchange="HSNV.udTick('${esc(u.MaNV)}', this.checked)"></td>
+                        <td class="p-2 text-xs">${esc(maHT(u))}</td><td class="p-2 font-medium">${esc(u.HoTen)}${u.NgayNghi ? ' <span class="text-[10px]">(đã nghỉ)</span>' : ''}</td>
+                        <td class="p-2 text-xs">${esc(cd ? cd.TenCDNN : '')}</td><td class="p-2 text-center">${cu === '' ? '<i class="text-slate-400">trống</i>' : cu + '%'}</td>
+                        <td class="p-2"><select id="ud-v-${esc(u.MaNV)}" onchange="HSNV.udSua('${esc(u.MaNV)}', this.value)" class="w-full px-2 py-1 border rounded text-sm ${doi ? 'border-orange-400 font-semibold text-orange-700' : 'border-slate-300'}">${udOpts(moi)}</select></td></tr>`;
+                    }).join('')}</tbody></table>`;
+                udDem();
+            }
+            function udSua(ma, v) { S.udMoi[ma] = v; udRender(); }
+            function udTick(ma, b) { if (b) S.udBo.delete(ma); else S.udBo.add(ma); udDem(); }
+            function udChonTatCa(b) { udDs().forEach(u => { if (b) S.udBo.delete(u.MaNV); else S.udBo.add(u.MaNV); const c = $(`ud-c-${u.MaNV}`); if (c) c.checked = b; }); udDem(); }
+            function udApplyChung() {
+                const v = $('ud-chung').value;
+                if (v === '') return showToast('Chọn mức ưu đãi nghề chung trước.', 'warning');
+                const chon = udDs().filter(u => $(`ud-c-${u.MaNV}`)?.checked);
+                if (!chon.length) return showToast('Chưa chọn người nào.', 'warning');
+                chon.forEach(u => { S.udMoi[u.MaNV] = v; });
+                udRender();
+                showToast(`Đã đặt ${v}% cho ${chon.length} người. Kiểm tra rồi bấm Lưu.`);
+            }
+            async function udSave() {
+                const ds = S.users.filter(u => S.udMoi[u.MaNV] !== undefined && S.udMoi[u.MaNV] !== udCu(u));
+                if (!ds.length) return showToast('Không có thay đổi nào để lưu.', 'warning');
+                const ten = S.users.length ? $('ud-dv').selectedOptions[0]?.textContent || '' : '';
+                showConfirmModal('Lưu ưu đãi nghề', `Cập nhật ưu đãi nghề cho ${ds.length} người?\n` + ds.slice(0, 15).map(u => `• ${u.HoTen}: ${udCu(u) || 'trống'} → ${S.udMoi[u.MaNV] || 'trống'}%`).join('\n') + (ds.length > 15 ? `\n… và ${ds.length - 15} người khác` : ''), async () => {
+                    showGlobalLoading();
+                    try {
+                        const now = new Date().toISOString();
+                        const rows = ds.map(u => ({ MaNV: u.MaNV, PC_UuDaiNghe: S.udMoi[u.MaNV] === '' ? null : +S.udMoi[u.MaNV], NgayCapNhat: now, NguoiCapNhat: currentUser.HoTen }));
+                        const { error } = await _supabase.from('HoSoNhanVien').upsert(rows, { onConflict: 'MaNV' });
+                        if (error) throw error;
+                        rows.forEach(r => { S.hoso[r.MaNV] = { ...(S.hoso[r.MaNV] || { MaNV: r.MaNV }), ...r }; });
+                        S.udMoi = {};
+                        udRender(); renderList();
+                        showToast(`Đã lưu ưu đãi nghề cho ${rows.length} người.`);
+                        try { await logActivity('Ưu đãi nghề theo phòng', `${ten}: ${rows.length} người`); } catch (e) { }
+                    } catch (err) {
+                        console.error(err); showToast('Không lưu được: ' + (err.message || err), 'error');
+                    } finally { hideGlobalLoading(); }
+                });
+            }
+
             // ------------------------------------------------------------------ XUẤT EXCEL
             function ensureXLSX() {
                 if (window.XLSX) return Promise.resolve();
@@ -2109,6 +2221,7 @@
                 uploadTep, viewTep, delTep, onFolderSelect, pickFolder, newSubFolder, toggleFolder, expandAll, toggleMove, moveTep, startRename, renameFolder,
                 openDanhMuc, closeDanhMuc, dmTab, dmAdd, dmDel, saveDanhMuc,
                 exportExcel,
+                openUuDai, udClose, udRender, udDem, udSua, udTick, udChonTatCa, udApplyChung, udSave,
                 _test: { ngayNghiHuu, tinhLuong, S }
             };
         })();
