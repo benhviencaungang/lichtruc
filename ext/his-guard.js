@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.10.6',
+    VERSION: '3.10.7',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -666,56 +666,49 @@
 
 
   // =================================================================
-  // KIỂM TRA LOẠI BỆNH ÁN THEO KHOA (#cboLOAIBENHANID)
-  // Khoa đang đăng nhập HIS -> loại bệnh án phải chọn. Chọn khác: báo đỏ ngay dưới ô (chỉ cảnh báo, không chặn thao tác).
-  // Khoa không có trong bảng dưới, hoặc danh sách không có loại tương ứng -> không kiểm tra.
+  // NHẮC KIỂM TRA LOẠI BỆNH ÁN (#cboLOAIBENHANID)
+  // Không dò theo khoa nữa. Khi người dùng nhấn vào ô "Loại bệnh án" -> hiện thông báo lớn
+  // "Vui lòng kiểm tra loại bệnh án trước khi xử trí ra viện". Chỉ nhắc, không bắt buộc, không chặn.
+  // Thông báo nổi phía trên ô (không đẩy bố cục, không che thao tác), tự ẩn sau khi rời ô.
   // Khoa Sản / Gây mê: tạm dừng như các kiểm tra khác.
   // =================================================================
-  const LOAI_BA_THEO_KHOA = [
-    // [điều kiện theo tên khoa (đã bỏ dấu), chữ phải có trong loại bệnh án, tên hiển thị]
-    [t => coTu(t, 'nhi'), ['nhi khoa'], 'Bệnh án nhi khoa'],
-    [t => coTu(t, 'truyen nhiem') || coTu(t, 'nhiem'), ['truyen nhiem'], 'Bệnh án truyền nhiễm'],
-    [t => coTu(t, 'ngoai'), ['ngoai khoa'], 'Bệnh án ngoại khoa'],
-    [t => coTu(t, 'noi') || coTu(t, 'cap cuu') || coTu(t, 'hoi suc') || coTu(t, 'hscc'), ['noi khoa'], 'Bệnh án nội khoa'],   // Nội, Cấp cứu, Hồi sức
-    [t => coTu(t, 'yhct') || coTu(t, 'y hoc co truyen') || coTu(t, 'dong y'), ['phuc hoi chuc nang'], 'Bệnh án phục hồi chức năng'],   // YHCT dùng bệnh án PHCN
-    [t => coTu(t, 'phuc hoi chuc nang') || coTu(t, 'phcn'), ['phuc hoi chuc nang'], 'Bệnh án phục hồi chức năng'],
-    [t => coTu(t, 'mat') && !coTu(t, 'ham'), [' mat'], 'Bệnh án mắt'],
-    [t => coTu(t, 'tai mui hong') || coTu(t, 'tmh'), ['tai mui hong'], 'Bệnh án tai mũi họng'],
-    [t => coTu(t, 'rang ham mat') || coTu(t, 'rhm'), ['rang ham mat'], 'Bệnh án răng hàm mặt'],
-    [t => coTu(t, 'da lieu'), ['da lieu'], 'Bệnh án da liễu'],
-  ];
-  function kiemLoaiBA(doc) {
-    const sel = doc.getElementById('cboLOAIBENHANID');
-    if (!sel) return null;
+  const NHAC_LOAI_BA = '⚠ VUI LÒNG KIỂM TRA LOẠI BỆNH ÁN TRƯỚC KHI XỬ TRÍ RA VIỆN';
+  function hienNhacLoaiBA(doc, sel) {
     const khoa = deptHIS(doc);
-    if (!khoa || laKhoaTamDung(khoa)) return null;
-    const hop = LOAI_BA_THEO_KHOA.filter(r => r[0](khoa));
-    if (!hop.length) return null;
-    const tu = [].concat(...hop.map(r => r[1]));
-    const coChu = o => { const t = ' ' + norm(o ? o.text : '').replace(/[^a-z0-9]+/g, ' ') + ' '; return tu.some(k => t.includes(k)); };
-    if (![...sel.options].some(coChu)) return null;          // danh sách không có loại của khoa -> bỏ qua
-    const dang = sel.selectedOptions[0];
-    if (!dang || !sel.value) return { sai: true, khoa, can: hop.map(r => r[2]).join(' / '), dang: '(chưa chọn)' };
-    return { sai: !coChu(dang), khoa, can: hop.map(r => r[2]).join(' / '), dang: dang.text.trim() };
-  }
-  // Chỉ HIỂN THỊ cảnh báo ngay dưới ô "Loại bệnh án" (không chặn, không hỏi lại khi bấm Lưu/In/Xem bìa)
-  function hienLoaiBA(doc) {
-    const sel = doc.getElementById('cboLOAIBENHANID'); if (!sel) return;
-    const khoa = deptHIS(doc);
-    if (khoa && laKhoaTamDung(khoa)) { const b0 = doc.getElementById('lt-loaiba'); if (b0) b0.remove(); return; }
-    const kq = kiemLoaiBA(doc);
-    const dang = sel.value && sel.selectedOptions[0] ? sel.selectedOptions[0].text.trim() : '(chưa chọn)';
-    let mau, txt;
-    if (kq && kq.sai) { mau = ['#fef2f2', '#fca5a5', '#b91c1c']; txt = '⛔ CHỌN SAI LOẠI BỆNH ÁN: ' + kq.khoa + ' phải chọn "' + kq.can + '" – đang chọn: ' + dang; }
-    else if (kq) { mau = ['#f0fdf4', '#86efac', '#166534']; txt = '✓ Loại bệnh án: ' + dang + ' – đúng với ' + kq.khoa; }
-    else { mau = ['#eff6ff', '#93c5fd', '#1e40af']; txt = 'ⓘ Đang chọn: ' + dang + ' – kiểm tra đúng loại bệnh án trước khi thao tác'; }
+    if (khoa && laKhoaTamDung(khoa)) return;
     let box = doc.getElementById('lt-loaiba');
-    if (!box) { box = doc.createElement('div'); box.id = 'lt-loaiba'; sel.insertAdjacentElement('afterend', box); }
-    const css = 'margin-top:3px;padding:4px 8px;border-radius:4px;font:600 12px/1.4 Arial,sans-serif;background:' + mau[0] + ';border:1px solid ' + mau[1] + ';color:' + mau[2];
-    if (box.style.cssText !== css) box.style.cssText = css;
-    if (box.textContent !== txt) box.textContent = txt;
-    sel.style.outline = kq && kq.sai ? '2px solid #dc2626' : '';
-    if (!sel.__ltLoaiBA) { sel.__ltLoaiBA = true; sel.addEventListener('change', () => hienLoaiBA(doc)); }
+    if (!box) {
+      box = doc.createElement('div'); box.id = 'lt-loaiba';
+      box.textContent = NHAC_LOAI_BA;
+      box.style.cssText = 'position:fixed;z-index:2147483646;pointer-events:none;max-width:90vw;box-sizing:border-box;' +
+        'padding:10px 16px;border-radius:8px;background:#fff7ed;border:3px solid #f97316;color:#c2410c;' +
+        'font:700 18px/1.35 Arial,sans-serif;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.25);transition:opacity .3s';
+      (doc.body || doc.documentElement).appendChild(box);
+    }
+    clearTimeout(box.__ltAn);
+    box.style.opacity = '1'; box.style.display = 'block';
+    const r = sel.getBoundingClientRect();
+    const h = box.offsetHeight, w = box.offsetWidth;
+    const vw = doc.documentElement.clientWidth || 800;
+    let top = r.top - h - 8;                     // ưu tiên phía trên ô (danh sách xổ xuống không che)
+    if (top < 4) top = r.bottom + 8;
+    let left = Math.max(4, Math.min(r.left, vw - w - 4));
+    box.style.top = top + 'px'; box.style.left = left + 'px';
+    sel.style.outline = '3px solid #f97316';
+  }
+  function anNhacLoaiBA(doc, sel, ms) {
+    const box = doc.getElementById('lt-loaiba'); if (!box) return;
+    clearTimeout(box.__ltAn);
+    box.__ltAn = setTimeout(() => { box.style.opacity = '0'; setTimeout(() => { if (box.style.opacity === '0') box.style.display = 'none'; }, 300); sel.style.outline = ''; }, ms);
+  }
+  function ganNhacLoaiBA(doc) {
+    const sel = doc.getElementById('cboLOAIBENHANID'); if (!sel || sel.__ltLoaiBA) return;
+    sel.__ltLoaiBA = true;
+    const hien = () => hienNhacLoaiBA(doc, sel);
+    sel.addEventListener('mousedown', hien);
+    sel.addEventListener('focus', hien);
+    sel.addEventListener('change', () => { hien(); anNhacLoaiBA(doc, sel, 4000); });
+    sel.addEventListener('blur', () => anNhacLoaiBA(doc, sel, 1500));
   }
   // =================================================================
   // Tìm form ở trang hiện tại và trong mọi khung iframe cùng tên miền
@@ -725,7 +718,7 @@
     try {
       const root = doc.documentElement;
       if (doc.getElementById('footer-content-fullname')) checkRaTruc(doc);
-      if (doc.getElementById('cboLOAIBENHANID')) hienLoaiBA(doc);
+      if (doc.getElementById('cboLOAIBENHANID')) ganNhacLoaiBA(doc);
       if (root && KEYS.some(k => doc.getElementById(FIELDS[k].sel)) && !root.hasAttribute('data-lt-guard')) {
         root.setAttribute('data-lt-guard', CFG.VERSION);
         attach(doc);
