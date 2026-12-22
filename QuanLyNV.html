@@ -885,6 +885,7 @@
                         } else grid.push(inputHtml(f, fieldVal(u, hs, f)));
                     });
                     if (grid.length) html += `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mb-5">${grid.join('')}</div>`;
+                    if (t === 1) html = lyLichBoxHtml() + html;
                     if (t === 3) html = scanBoxHtml() + html;
                     if (t === 2) html = `<div class="mb-4 p-3 bg-blue-50 border border-blue-100 rounded-lg text-sm text-blue-800"><b>Khoa / Phòng:</b> ${esc(tenKhoa(u.MaKhoa)) || 'Chưa gán'} <span class="text-xs text-blue-600">(đổi khoa tại Quản lý Nhân sự → Chuyển Khoa)</span></div>` + html;
                     if (t === 4) html += `<div class="flex flex-wrap gap-2 mb-3"><button type="button" onclick="HSNV.suggestNangBac()" class="px-3 py-1.5 text-xs bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200"><i data-lucide="calendar-plus" class="w-3.5 h-3.5 inline mr-1"></i>Tính ngày nâng bậc kế tiếp</button></div>
@@ -1486,14 +1487,14 @@
                 ctx.filter = 'grayscale(1) contrast(1.35)'; ctx.drawImage(source, 0, 0, c.width, c.height);
                 return c;
             }
-            async function fileToCanvases(file) {
+            async function fileToCanvases(file, maxPages = 2) {
                 if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) {
                     await loadScript(PDFJS_CDN);
                     const lib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
                     lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
                     const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
                     const out = [];
-                    for (let p = 1; p <= Math.min(pdf.numPages, 2); p++) {
+                    for (let p = 1; p <= Math.min(pdf.numPages, maxPages); p++) {
                         const page = await pdf.getPage(p); const vp = page.getViewport({ scale: 2.5 });
                         const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
                         await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
@@ -1507,6 +1508,8 @@
                     return [toCanvas(img, img.naturalWidth, img.naturalHeight)];
                 } finally { URL.revokeObjectURL(url); }
             }
+
+            const ocrLogger = m => { if (m.status === 'recognizing text') (S.ocrProg || ocrProgress)(20 + m.progress * 75 / (S.ocrPages || 1) + (S.ocrPageIdx || 0) * 75 / (S.ocrPages || 1), 'Đang đọc chữ...'); else if (m.progress !== undefined) (S.ocrProg || ocrProgress)(8 + m.progress * 12, 'Đang tải bộ nhận dạng: ' + m.status); }
 
             async function runOcr() {
                 const file = $('ocr-file')?.files?.[0];
@@ -1522,7 +1525,7 @@
                     await loadScript(TESS_CDN);
                     if (!S.ocrWorker) {
                         S.ocrWorker = await Tesseract.createWorker('vie', 1, {
-                            logger: m => { if (m.status === 'recognizing text') ocrProgress(20 + m.progress * 75 / (S.ocrPages || 1) + (S.ocrPageIdx || 0) * 75 / (S.ocrPages || 1), 'Đang đọc chữ...'); else if (m.progress !== undefined) ocrProgress(8 + m.progress * 12, 'Đang tải bộ nhận dạng: ' + m.status); }
+                            logger: ocrLogger
                         });
                     }
                     let text = ''; S.ocrPages = canvases.length;
@@ -1608,6 +1611,221 @@
                     if (ok) showToast(`Đã lưu bản scan vào thư mục "${folder}".`);
                 }
                 clearOcr();
+            }
+
+            // ---------- QUÉT LÝ LỊCH (tab Lý lịch): PDF nhiều trang hoặc nhiều ảnh, đọc TOÀN BỘ các trang ----------
+            // Mẫu sơ yếu lý lịch 2C-BNV / HS02-VC: các mục đánh số "1) Họ và tên khai sinh: ...", nhiều mục có thể chung một dòng.
+            // Mỗi mục lấy lần xuất hiện ĐẦU TIÊN (phần khai cá nhân ở trang 1), tránh lấy nhầm quê quán / họ tên của cha mẹ ở trang sau.
+            const LL_MAX_PAGES = 30;
+            const LL_FIELDS = [
+                ['HoTenKhaiSinh', 'Họ tên khai sinh (nếu khác)', 'text'], ['TenGoiKhac', 'Tên gọi khác', 'text'],
+                ['GioiTinh', 'Giới tính', 'select', OPT.GioiTinh], ['NgaySinh', 'Ngày sinh', 'date'],
+                ['NoiSinh', 'Nơi sinh', 'text'], ['QueQuan', 'Quê quán', 'text'], ['dantoc', 'Dân tộc', 'text'], ['TonGiao', 'Tôn giáo', 'text'],
+                ['NhomMau', 'Nhóm máu', 'select', OPT.NhomMau], ['CCCD', 'Số CCCD', 'text'], ['NgayCapCCCD', 'Ngày cấp CCCD', 'date'], ['NoiCapCCCD', 'Nơi cấp CCCD', 'text'],
+                ['ThuongTru', 'Địa chỉ thường trú', 'text'], ['TamTru', 'Chỗ ở hiện nay', 'text'], ['SDT', 'Số điện thoại', 'text'], ['BHXH', 'Mã số BHXH', 'text'],
+                ['NgayTuyenDung', 'Ngày tuyển dụng', 'date'], ['LyLuanChinhTri', 'Lý luận chính trị', 'select', OPT.LLCT], ['QuanLyNhaNuoc', 'Quản lý nhà nước', 'select', OPT.QLNN],
+                ['NgoaiNgu', 'Ngoại ngữ', 'text'], ['TinHoc', 'Tin học', 'text'],
+                ['DangVien', 'Đảng viên', 'check'], ['NgayVaoDang', 'Ngày vào Đảng', 'date'], ['NgayChinhThucDang', 'Ngày chính thức (Đảng)', 'date']
+            ];
+            // Nhãn trên mẫu lý lịch (so trên chữ đã bỏ dấu). Nhãn có tên bắt đầu "_" chỉ dùng để cắt giá trị, không điền.
+            const LL_LABELS = [
+                ['_HoTen', /ho va ten khai sinh|ho va ten|ho ten/g], ['TenGoiKhac', /(cac )?ten goi khac/g],
+                ['NgaySinh', /sinh ngay|ngay,? thang,? nam sinh|ngay sinh/g], ['GioiTinh', /gioi tinh/g],
+                ['NoiSinh', /noi sinh/g], ['QueQuan', /que quan/g], ['dantoc', /(?<!tieng )dan toc/g], ['TonGiao', /ton giao/g],
+                ['ThuongTru', /noi dang ky (ho khau )?thuong tru|ho khau thuong tru|noi thuong tru|dia chi thuong tru/g],
+                ['TamTru', /noi o hien nay|cho o hien nay|noi o hien tai|cho o hien tai/g],
+                ['_NgheTD', /nghe nghiep khi (duoc )?tuyen dung/g], ['NgayTuyenDung', /ngay (duoc )?tuyen dung/g],
+                ['_CoQuan', /co quan tuyen dung|co quan,? don vi tuyen dung|tai co quan/g], ['_ChucVu', /chuc vu|chuc danh/g], ['_Ngach', /ngach|chuc danh nghe nghiep|ma ngach/g],
+                ['_Bac', /bac luong|he so/g], ['_GDPT', /giao duc pho thong/g], ['_TDCM', /trinh do chuyen mon/g],
+                ['LyLuanChinhTri', /ly luan chinh tri/g], ['QuanLyNhaNuoc', /quan ly nha nuoc/g], ['NgoaiNgu', /ngoai ngu/g], ['TinHoc', /tin hoc/g],
+                ['NgayVaoDang', /ngay vao dang/g], ['NgayChinhThucDang', /ngay chinh thuc/g], ['_Doan', /ngay tham gia|ngay vao doan|to chuc chinh tri/g],
+                ['_NhapNgu', /ngay nhap ngu|ngay xuat ngu|quan ham/g], ['_SucKhoe', /tinh trang suc khoe|chieu cao|can nang/g], ['NhomMau', /nhom mau/g],
+                ['CCCD', /so (cmnd|cccd|can cuoc( cong dan)?|chung minh( nhan dan)?|dinh danh( ca nhan)?)|can cuoc cong dan|chung minh nhan dan/g],
+                ['NgayCapCCCD', /ngay cap/g], ['NoiCapCCCD', /noi cap/g],
+                ['BHXH', /so so bhxh|ma so bhxh|so bhxh|so so bao hiem xa hoi|ma so bao hiem xa hoi/g], ['SDT', /so dien thoai|dien thoai( di dong)?|\bsdt\b/g],
+                ['_ChinhSach', /thuong binh|gia dinh chinh sach|danh hieu|khen thuong|ky luat|so truong/g], ['_Email', /e-?mail/g]
+            ];
+            const LL_NOI_DUNG_DAI = ['NoiSinh', 'QueQuan', 'ThuongTru', 'TamTru', 'NoiCapCCCD'];
+
+            function parseLyLich(text) {
+                const T = String(text || '').normalize('NFC').replace(/\r/g, ''), F = foldVN(T);
+                // Mọi vị trí nhãn trong toàn bộ chữ
+                const marks = [];
+                LL_LABELS.forEach(([key, re]) => { re.lastIndex = 0; let m; while ((m = re.exec(F))) { if (m.index > 0 && /[a-z]/.test(F[m.index - 1])) continue; marks.push({ key, s: m.index, e: m.index + m[0].length }); } });
+                marks.sort((a, b) => a.s - b.s || b.e - a.e);
+                const lineEnd = i => { const k = T.indexOf('\n', i); return k < 0 ? T.length : k; };
+                const clean = v => v.replace(/[.…_·]{2,}/g, ' ').replace(/(^|[,;:\s\-–])+\d{1,2}(?:(?:\.\d{1,2})+\s*[\)\-–.]?|\s*[\)\-–])\s*$/, '').replace(/^[\s:.\-–,;]+|[\s:.\-–,;]+$/g, '').replace(/\s+/g, ' ').trim();
+                function raw(mk) {
+                    let s = mk.e;
+                    const par = T.slice(s).match(/^\s*\([^)\n]{0,40}\)/); if (par) s += par[0].length;      // bỏ "(viết chữ in hoa)", "(nam, nữ)"
+                    let end = lineEnd(s);
+                    const next = marks.find(x => x.s >= s && x.s < end && x.key !== mk.key); if (next) end = next.s;
+                    let v = T.slice(s, end);
+                    const num = v.search(/\s\d{1,2}(?:\.\d{1,2})?\s*[\)\-–]\s*\S|\s\d{1,2}\.\d{1,2}\.?\s+\p{L}/u); if (num > 0) v = v.slice(0, num);           // mục đánh số tiếp theo trên cùng dòng
+                    // Địa chỉ dài: nối thêm 1 dòng nếu dòng sau không phải nhãn / mục mới
+                    if (LL_NOI_DUNG_DAI.includes(mk.key) && !next && end < T.length) {
+                        const s2 = end + 1, e2 = lineEnd(s2), nf = F.slice(s2, e2).trim();
+                        if (nf && nf.length < 90 && !/^\d{1,2}\s*[\).]/.test(nf) && !marks.some(x => x.s >= s2 && x.s < e2)) v += ' ' + T.slice(s2, e2);
+                    }
+                    return clean(v);
+                }
+                const first = (key, ok = v => !!v) => { for (const mk of marks.filter(x => x.key === key)) { const v = raw(mk); if (ok(v)) return v; } return ''; };
+                const datePart = v => { const f = foldVN(v); let m = f.match(/(\d{1,2})\s*(?:thang|\/|-|\.)\s*(\d{1,2})\s*(?:nam|\/|-|\.)\s*(\d{4})/); return m ? vnDate(m[1], m[2], m[3]) : ''; };
+                const digits = (v, re) => { const m = v.replace(/[\s.]/g, '').match(re); return m ? m[0] : ''; };
+                const vo = v => !v || /^(khong|chua|khong co|-+|\.+)$/.test(foldVN(v));
+                const r = {};
+                const ht = first('_HoTen', v => /\p{L}{2,}\s+\p{L}/u.test(v));
+                r._HoTen = ht ? titleCase(ht.replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim()) : '';
+                r.HoTenKhaiSinh = r._HoTen;
+                r.TenGoiKhac = first('TenGoiKhac'); if (vo(r.TenGoiKhac)) r.TenGoiKhac = '';
+                r.NgaySinh = datePart(first('NgaySinh', v => !!datePart(v)));
+                const gt = foldVN(first('GioiTinh', v => /^(nam|nu)\b/.test(foldVN(v))));
+                r.GioiTinh = /^nu/.test(gt) ? 'Nữ' : /^nam/.test(gt) ? 'Nam' : '';
+                ['NoiSinh', 'QueQuan', 'ThuongTru', 'TamTru', 'NoiCapCCCD'].forEach(k => { r[k] = first(k, v => v.length >= 3); });
+                const tenNgan = k => { const v = first(k, x => /\p{L}/u.test(x)); return v ? titleCase(v.split(/[,;(]/)[0].trim()) : ''; };
+                r.dantoc = tenNgan('dantoc'); r.TonGiao = tenNgan('TonGiao');
+                const nm = foldVN(first('NhomMau', v => /\b(ab|a|b|o)\b/i.test(foldVN(v)))).match(/\b(ab|a|b|o)\b/);
+                r.NhomMau = nm ? nm[1].toUpperCase() : '';
+                r.CCCD = digits(first('CCCD', v => /\d{9}/.test(v.replace(/[\s.]/g, ''))), /\d{12}|\d{9}/);
+                r.NgayCapCCCD = datePart(first('NgayCapCCCD', v => !!datePart(v)));
+                r.BHXH = digits(first('BHXH', v => /\d{10}/.test(v.replace(/[\s.]/g, ''))), /\d{10}/);
+                r.SDT = digits(first('SDT', v => /0\d{9}/.test(v.replace(/[\s.]/g, ''))), /0\d{9,10}/);
+                r.NgayTuyenDung = datePart(first('NgayTuyenDung', v => !!datePart(v)));
+                const ll = foldVN(first('LyLuanChinhTri'));
+                r.LyLuanChinhTri = /cu nhan/.test(ll) ? 'Cử nhân' : /cao cap/.test(ll) ? 'Cao cấp' : /trung cap/.test(ll) ? 'Trung cấp' : /so cap/.test(ll) ? 'Sơ cấp' : '';
+                const ql = foldVN(first('QuanLyNhaNuoc'));
+                r.QuanLyNhaNuoc = /chuyen vien cao cap/.test(ql) ? 'Chuyên viên cao cấp' : /chuyen vien chinh/.test(ql) ? 'Chuyên viên chính' : /chuyen vien/.test(ql) ? 'Chuyên viên' : '';
+                r.NgoaiNgu = first('NgoaiNgu'); if (vo(r.NgoaiNgu)) r.NgoaiNgu = '';
+                r.TinHoc = first('TinHoc'); if (vo(r.TinHoc)) r.TinHoc = '';
+                r.NgayVaoDang = datePart(first('NgayVaoDang', v => !!datePart(v)));
+                r.NgayChinhThucDang = datePart(first('NgayChinhThucDang', v => !!datePart(v)));
+                r.DangVien = r.NgayVaoDang ? 'true' : '';
+                Object.keys(r).forEach(k => { if (typeof r[k] === 'string') r[k] = r[k].trim(); });
+                return r;
+            }
+
+            function lyLichBoxHtml() {
+                return `<div class="mb-5 border border-indigo-200 bg-indigo-50/60 rounded-xl p-4">
+            <div class="flex items-center font-bold text-indigo-800 text-sm mb-1"><i data-lucide="file-scan" class="w-4 h-4 mr-2"></i>Tải lý lịch (PDF) để quét toàn bộ và tự điền</div>
+            <p class="text-xs text-indigo-700 mb-3">Chọn file PDF scan sơ yếu lý lịch (đọc tất cả các trang, tối đa ${LL_MAX_PAGES} trang) hoặc chọn nhiều ảnh chụp từng trang. Chữ được nhận dạng ngay trên máy này, không gửi ra ngoài. Kiểm tra lại các mục trước khi điền, sau đó bấm "Lưu hồ sơ".</p>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+                <div class="md:col-span-2"><label class="block text-xs font-medium text-slate-600 mb-1">File PDF lý lịch hoặc ảnh các trang</label>
+                    <input id="ll-file" type="file" accept=".pdf,application/pdf,image/*" multiple class="w-full text-sm file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:text-white"></div>
+                <label class="flex items-center gap-2 text-xs text-slate-700"><input id="ll-save" type="checkbox" class="w-4 h-4" checked> Lưu file vào Tệp đính kèm (thư mục "Lý lịch - Sơ yếu")</label>
+                <button type="button" onclick="HSNV.runLyLich()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 shadow flex items-center justify-center"><i data-lucide="scan-line" class="w-4 h-4 mr-2"></i> Quét lý lịch</button>
+            </div>
+            <div id="ll-progress" class="hidden mt-3"><div class="h-2 bg-indigo-100 rounded"><div id="ll-bar" class="h-2 bg-indigo-600 rounded transition-all" style="width:0%"></div></div><div id="ll-status" class="text-xs text-indigo-700 mt-1"></div></div>
+            <div id="ll-result" class="mt-3"></div>
+        </div>`;
+            }
+            function llProgress(pct, msg) {
+                $('ll-progress')?.classList.remove('hidden');
+                if ($('ll-bar')) $('ll-bar').style.width = Math.round(pct) + '%';
+                if ($('ll-status')) $('ll-status').textContent = msg;
+            }
+
+            async function runLyLich() {
+                const files = Array.from($('ll-file')?.files || []);
+                if (!files.length) return showToast('Chọn file PDF lý lịch (hoặc ảnh các trang) trước.', 'warning');
+                const big = files.find(f => f.size > MAX_FILE_MB * 1048576);
+                if (big) return showToast(`Tệp "${big.name}" vượt ${MAX_FILE_MB} MB.`, 'error');
+                S.llFiles = files; $('ll-result').innerHTML = '';
+                S.ocrProg = (p, m) => llProgress(p, m === 'Đang đọc chữ...' ? `Đang đọc chữ trang ${(S.ocrPageIdx || 0) + 1}/${S.ocrPages || 1}...` : m);
+                try {
+                    llProgress(2, 'Đang chuẩn bị các trang...');
+                    let canvases = [];
+                    for (const f of files) { canvases = canvases.concat(await fileToCanvases(f, LL_MAX_PAGES - canvases.length)); if (canvases.length >= LL_MAX_PAGES) break; }
+                    if (!canvases.length) throw new Error('không có trang nào');
+                    llProgress(8, 'Đang tải bộ nhận dạng chữ tiếng Việt (chỉ lần đầu)...');
+                    await loadScript(TESS_CDN);
+                    if (!S.ocrWorker) S.ocrWorker = await Tesseract.createWorker('vie', 1, { logger: ocrLogger });
+                    let text = ''; S.ocrPages = canvases.length;
+                    for (let i = 0; i < canvases.length; i++) {
+                        S.ocrPageIdx = i;
+                        const { data } = await S.ocrWorker.recognize(canvases[i]);
+                        text += (i ? `\n` : '') + data.text;
+                    }
+                    llProgress(100, `Đã đọc xong ${canvases.length} trang. Kiểm tra các mục bên dưới rồi bấm "Điền vào hồ sơ".`);
+                    showLyLich(text);
+                } catch (err) {
+                    console.error('Quét lý lịch:', err);
+                    llProgress(0, '');
+                    $('ll-result').innerHTML = `<div class="text-sm text-red-600">Không quét được: ${esc(err.message || err)}. Máy cần có Internet ở lần quét đầu để tải bộ nhận dạng.</div>`;
+                } finally { S.ocrProg = null; }
+            }
+
+            function showLyLich(text) {
+                const r = parseLyLich(text), box = $('ll-result');
+                S.llText = text;
+                const cls = 'w-full px-2 py-1.5 border border-slate-300 rounded text-sm bg-white';
+                const cur = key => { const el = $(`hsf-${key}`); if (!el) return ''; if (el.type === 'checkbox') return el.checked ? 'Có' : ''; if (el.tagName === 'SELECT') return el.selectedIndex > 0 ? el.options[el.selectedIndex].text : ''; return el.value; };
+                const same = (a, b) => foldVN(a).replace(/\s+/g, ' ').trim() === foldVN(b).replace(/\s+/g, ' ').trim();
+                const hoTen = $('hsf-HoTen')?.value || '';
+                const ktTrung = r._HoTen && same(r._HoTen, hoTen);
+                const ctrl = ([key, , type, opts]) => {
+                    const v = r[key] ?? '', id = `ll-v-${key}`;
+                    if (type === 'check') return `<select id="${id}" class="${cls}"><option value=""></option><option value="true" ${v ? 'selected' : ''}>Có</option></select>`;
+                    if (type === 'select') return `<select id="${id}" class="${cls}"><option value=""></option>${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+                    return `<input id="${id}" type="${type}" class="${cls}" value="${esc(v)}">`;
+                };
+                const checks = [];
+                if (r._HoTen) checks.push(ktTrung ? ['ok', `Họ tên khớp: ${r._HoTen}`] : ['warn', `Họ tên trên lý lịch "${r._HoTen}" khác hồ sơ "${hoTen}". Kiểm tra lại có đúng người không.`]);
+                else checks.push(['warn', 'Không đọc được họ tên trên lý lịch. Kiểm tra lại có đúng người không.']);
+                const ns = $('hsf-NgaySinh')?.value || '', cc = $('hsf-CCCD')?.value || '';
+                if (r.NgaySinh && ns && r.NgaySinh !== ns) checks.push(['warn', `Ngày sinh trên lý lịch ${d2vn(r.NgaySinh)} khác hồ sơ ${d2vn(ns)}.`]);
+                if (r.CCCD && cc && r.CCCD !== cc) checks.push(['warn', `Số CCCD trên lý lịch ${r.CCCD} khác hồ sơ ${cc}.`]);
+                const color = { ok: 'text-emerald-700', warn: 'text-orange-700 font-medium', info: 'text-slate-600' }, icon = { ok: 'check-circle', warn: 'alert-triangle', info: 'info' };
+                // Mặc định chọn: mục đọc được VÀ (hồ sơ đang trống hoặc khác). Họ tên khai sinh chỉ chọn khi khác họ tên hiện tại.
+                const tick = ([key]) => { const v = r[key]; if (!v) return false; if (key === 'HoTenKhaiSinh') return !ktTrung && !cur(key); return true; };
+                const found = LL_FIELDS.filter(f => r[f[0]]).length;
+                box.innerHTML = `
+            <div class="mb-3 space-y-1">${checks.map(([t, m]) => `<div class="text-xs flex items-center ${color[t]}"><i data-lucide="${icon[t]}" class="w-3.5 h-3.5 mr-1 shrink-0"></i>${esc(m)}</div>`).join('')}</div>
+            <div class="text-xs text-slate-600 mb-2">Đọc được <b>${found}/${LL_FIELDS.length}</b> mục. Sửa lại nếu sai, bỏ chọn mục không muốn điền. Mục đang có trong hồ sơ sẽ bị thay bằng giá trị đã chọn.</div>
+            <div class="bg-white border rounded-lg overflow-x-auto">
+            <table class="w-full text-sm"><thead class="bg-slate-50 text-xs text-slate-600"><tr><th class="w-8 p-2"></th><th class="p-2 text-left w-48">Mục</th><th class="p-2 text-left">Giá trị đọc được</th><th class="p-2 text-left w-56">Đang có trong hồ sơ</th></tr></thead>
+            <tbody>${LL_FIELDS.map(f => { const c = cur(f[0]); const v = r[f[0]] || ''; const khac = v && c && !same(f[2] === 'date' ? d2vn(v) : f[2] === 'check' ? 'Có' : v, f[2] === 'date' ? d2vn(c) : c); return `<tr class="border-t align-top ${khac ? 'bg-amber-50' : ''}">
+                <td class="p-2 text-center"><input type="checkbox" id="ll-c-${f[0]}" class="w-4 h-4 mt-1" ${tick(f) ? 'checked' : ''}></td>
+                <td class="p-2 text-slate-700">${esc(f[1])}</td><td class="p-2">${ctrl(f)}</td>
+                <td class="p-2 text-xs ${khac ? 'text-amber-700 font-medium' : 'text-slate-500'}">${esc(f[2] === 'date' ? d2vn(c) : c) || '<i>trống</i>'}${khac ? ' (khác)' : ''}</td></tr>`; }).join('')}</tbody></table></div>
+            <div class="flex flex-wrap gap-2 justify-between items-center mt-3">
+                <button type="button" onclick="document.getElementById('ll-raw-wrap').classList.toggle('hidden')" class="text-xs text-indigo-700 hover:underline flex items-center"><i data-lucide="file-text" class="w-3.5 h-3.5 mr-1"></i>Xem / sửa chữ đã nhận dạng</button>
+                <div class="flex gap-2">
+                    <button type="button" onclick="HSNV.clearLyLich()" class="px-3 py-2 text-sm bg-slate-200 rounded-lg hover:bg-slate-300">Bỏ qua</button>
+                    <button type="button" onclick="HSNV.applyLyLich()" class="px-4 py-2 text-sm bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 shadow flex items-center"><i data-lucide="clipboard-check" class="w-4 h-4 mr-2"></i>Điền vào hồ sơ</button>
+                </div>
+            </div>
+            <div id="ll-raw-wrap" class="hidden mt-2">
+                <textarea id="ll-raw" rows="10" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono bg-white">${esc(text)}</textarea>
+                <button type="button" onclick="HSNV.reparseLyLich()" class="mt-1 px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-lg">Phân tích lại từ chữ đã sửa</button>
+            </div>`;
+                icons();
+            }
+            function reparseLyLich() { const t = $('ll-raw')?.value || ''; showLyLich(t); $('ll-raw-wrap')?.classList.remove('hidden'); }
+            function clearLyLich() { if ($('ll-result')) $('ll-result').innerHTML = ''; $('ll-progress')?.classList.add('hidden'); if ($('ll-file')) $('ll-file').value = ''; S.llFiles = null; }
+
+            async function applyLyLich() {
+                let n = 0;
+                LL_FIELDS.forEach(([key]) => {
+                    if (!$(`ll-c-${key}`)?.checked) return;
+                    const v = ($(`ll-v-${key}`)?.value || '').trim(); const el = $(`hsf-${key}`);
+                    if (!v || !el) return;
+                    if (el.type === 'checkbox') el.checked = v === 'true';
+                    else {
+                        if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) { const o = document.createElement('option'); o.value = o.textContent = v; el.appendChild(o); }
+                        el.value = v;
+                    }
+                    n++;
+                    const hl = el.type === 'checkbox' ? el.parentElement : el;
+                    hl.classList.add('ring-2', 'ring-emerald-400', 'bg-emerald-50');
+                    setTimeout(() => hl.classList.remove('ring-2', 'ring-emerald-400', 'bg-emerald-50'), 4000);
+                });
+                if (!n) return showToast('Chưa chọn mục nào để điền.', 'warning');
+                showToast(`Đã điền ${n} mục từ lý lịch. Kiểm tra lại rồi bấm "Lưu hồ sơ".`);
+                if ($('ll-save')?.checked && S.llFiles?.length) {
+                    const ok = await uploadCore(S.llFiles, 'Lý lịch - Sơ yếu', 'Quét lý lịch ' + new Date().toLocaleDateString('vi-VN'));
+                    if (ok) showToast('Đã lưu file lý lịch vào thư mục "Lý lịch - Sơ yếu".');
+                }
+                clearLyLich();
             }
 
             // ------------------------------------------------------------------ DANH MỤC
@@ -1761,6 +1979,7 @@
                 setQuick: k => { S.quick = S.quick === k ? '' : k; renderList(); },
                 setQT: k => { S.qtLoai = k; renderQT(); }, addQT, delQT,
                 runOcr, applyOcr, clearOcr, reparseOcr, _parseOcr: (t, k) => parseOcr(t, k),
+                runLyLich, applyLyLich, clearLyLich, reparseLyLich, _parseLyLich: t => parseLyLich(t),
                 uploadTep, viewTep, delTep, onFolderSelect, pickFolder, newSubFolder, toggleFolder, expandAll, toggleMove, moveTep, startRename, renameFolder,
                 openDanhMuc, closeDanhMuc, dmTab, dmAdd, dmDel, saveDanhMuc,
                 exportExcel,
