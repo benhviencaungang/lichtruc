@@ -5302,6 +5302,14 @@
 
                 const shiftsThisWeek = MOCK_DB.shifts.filter(s => weekDates.includes(s.NgayTruc));
 
+                // SĐT người trực của MỌI khoa (máy chủ chỉ trả SĐT người có lịch trực tuần này – file SQL 25).
+                // Không có hàm (chưa chạy SQL 25) thì dùng SĐT đã tải sẵn như trước.
+                const sdtTruc = {};
+                try {
+                    const { data: db, error: eDB } = await _supabase.rpc('danh_ba_truc', { p_tu: weekDates[0], p_den: weekDates[6] });
+                    if (eDB) console.warn('danh_ba_truc:', eDB.message); else (db || []).forEach(r => { sdtTruc[String(r.MaNV).trim()] = r.SDT; });
+                } catch (e) { console.warn('danh_ba_truc:', e); }
+
                 let khoaGroups = {};
                 shiftsThisWeek.forEach(s => {
                     if (!khoaGroups[s.MaKhoa]) khoaGroups[s.MaKhoa] = {};
@@ -5334,8 +5342,9 @@
                         const ten = nvInfo.TenHienThi || nvInfo.HoTen;
                         const daysOnDuty = khoaGroups[maKhoa][maNV].join(', ');
 
-                        const btnCall = nvInfo.SDT
-                            ? `<a href="tel:${formatSDT(nvInfo.SDT)}" class="bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg flex items-center text-xs hover:bg-blue-100 transition font-medium"><i data-lucide="smartphone" class="w-3 h-3 mr-1"></i> Gọi</a>`
+                        const sdtNV = sdtTruc[String(maNV).trim()] || nvInfo.SDT;
+                        const btnCall = sdtNV
+                            ? `<a href="tel:${formatSDT(sdtNV)}" class="bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg flex items-center text-xs hover:bg-blue-100 transition font-medium"><i data-lucide="smartphone" class="w-3 h-3 mr-1"></i> Gọi</a>`
                             : `<span class="bg-slate-50 text-slate-400 px-3 py-1.5 rounded-lg flex items-center text-xs italic">Không có</span>`;
 
                         html += `
