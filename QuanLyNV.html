@@ -469,6 +469,7 @@
                 luong: { label: 'Bảng hệ số lương', table: 'DM_BangLuong', pk: 'LoaiVC', order: 'LoaiVC', cols: [['LoaiVC', 'Mã loại'], ['TenLoai', 'Tên'], ['HeSoBac', 'Hệ số các bậc (cách nhau dấu phẩy)', 'arr'], ['SoNamNangBac', 'Số năm nâng bậc', 'number']] },
                 chucvu: { label: 'Chức vụ & PC chức vụ', table: 'DM_ChucVu', pk: 'MaChucVu', order: 'ThuTu', cols: [['MaChucVu', 'Mã'], ['TenChucVu', 'Tên chức vụ'], ['HS_DacBiet', 'Hạng ĐB', 'number'], ['HS_Hang1', 'Hạng I', 'number'], ['HS_Hang2', 'Hạng II', 'number'], ['HS_Hang3', 'Hạng III', 'number'], ['HS_Hang4', 'Hạng IV', 'number'], ['ThuTu', 'TT', 'number']] },
                 trinhdo: { label: 'Trình độ', table: 'DM_TrinhDo', pk: 'MaTrinhDo', order: 'ThuTu', cols: [['MaTrinhDo', 'Mã'], ['TenTrinhDo', 'Tên trình độ'], ['ThuTu', 'TT', 'number']] },
+                loains: { label: 'Loại nhân sự', table: 'DM_LoaiNhanSu', pk: 'TenLoai', order: 'ThuTu', cols: [['TenLoai', 'Tên loại nhân sự (mỗi loại là 1 sheet khi xuất Excel)'], ['ThuTu', 'TT', 'number']] },
                 cfg: { label: 'Cấu hình chung' }
             };
 
@@ -498,6 +499,12 @@
                     S.bangLuong[r.LoaiVC] = { ...r, HeSoBac: Array.isArray(a) ? a : [] };
                 });
                 (cf.data || []).forEach(r => { S.cfg[r.Khoa] = r.GiaTri; });
+                // Danh mục Loại nhân sự (file SQL 26). Chưa có bảng thì giữ danh sách mặc định.
+                const lns = await _supabase.from('DM_LoaiNhanSu').select('*').order('ThuTu', { nullsFirst: false });
+                S.coBangLNS = !lns.error;
+                S.loaiNS = lns.error ? OPT.LoaiNhanSu.map((t, i) => ({ TenLoai: t, ThuTu: i + 1 })) : (lns.data || []);
+                const ten = S.loaiNS.map(r => String(r.TenLoai || '').trim()).filter(Boolean);
+                if (!lns.error && ten.length) OPT.LoaiNhanSu.splice(0, OPT.LoaiNhanSu.length, ...ten);   // sửa tại chỗ: ô chọn trong hồ sơ dùng chung mảng này
             }
 
             // ------------------------------------------------------------------ tính lương
@@ -816,7 +823,8 @@
                 if (type === 'check') {
                     return `<label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer mt-5"><input type="checkbox" id="${id}" class="w-4 h-4" ${val === true || String(val).toUpperCase() === 'TRUE' ? 'checked' : ''}> ${esc(label)}</label>`;
                 } else if (type === 'select') {
-                    ctrl = `<select id="${id}" class="${cls}">${optList(opts.map(o => ({ v: o, t: o })), val)}</select>`;
+                    const ds = val && !opts.includes(val) ? [val, ...opts] : opts;
+                    ctrl = `<select id="${id}" class="${cls}">${optList(ds.map(o => ({ v: o, t: o })), val)}</select>`;
                 } else if (type === 'chucvu') {
                     ctrl = `<select id="${id}" class="${cls}">${optList(S.chucVu.map(c => ({ v: c.MaChucVu, t: c.TenChucVu })), val)}</select>`;
                 } else if (type === 'cdnn') {
@@ -1885,8 +1893,13 @@
                     return;
                 }
                 const d = DM[k];
-                S.dmRows = (k === 'cdnn' ? S.cdnn : k === 'chucvu' ? S.chucVu : k === 'trinhdo' ? S.trinhDo : Object.values(S.bangLuong)).map(r => ({ ...r, __pk: r[d.pk] }));
+                if (k === 'loains' && !S.coBangLNS) {
+                    $('hsnv-dm-body').innerHTML = `<div class="bg-yellow-50 border border-yellow-200 text-yellow-800 p-4 rounded-xl text-sm max-w-2xl">Máy chủ chưa có bảng danh mục Loại nhân sự. Nhờ Admin chạy file <b>26_dm_loai_nhan_su.sql</b> trong SQL Editor rồi tải lại trang. Trong lúc chờ, hồ sơ vẫn dùng các loại mặc định: ${esc(OPT.LoaiNhanSu.join(', '))}.</div>`;
+                    return;
+                }
+                S.dmRows = (k === 'cdnn' ? S.cdnn : k === 'chucvu' ? S.chucVu : k === 'trinhdo' ? S.trinhDo : k === 'loains' ? S.loaiNS : Object.values(S.bangLuong)).map(r => ({ ...r, __pk: r[d.pk] }));
                 renderDM();
+                if (k === 'loains') $('hsnv-dm-body').insertAdjacentHTML('afterbegin', `<div class="mb-3 p-3 bg-blue-50 border border-blue-100 rounded-lg text-xs text-blue-800">Khi xuất Excel: sheet <b>Tất cả</b> → mỗi loại dưới đây 1 sheet (theo thứ tự TT) → sheet <b>Chưa phân loại</b> (người chưa chọn loại). Đổi tên một loại thì hồ sơ đang dùng tên cũ được đổi theo.</div>`);
             }
 
             function renderDM() {
@@ -1931,6 +1944,12 @@
                         const renamed = S.dmRows.filter(r => r.__pk && r.__pk !== r[d.pk]).map(r => r.__pk);
                         const toDelete = [...new Set([...S.dmRemoved, ...renamed])].filter(p => !pks.includes(p));
                         if (rows.length) { const { error } = await _supabase.from(d.table).upsert(rows, { onConflict: d.pk }); if (error) throw error; }
+                        if (S.dmTab === 'loains') {
+                            for (const r of S.dmRows.filter(r => r.__pk && r.TenLoai && r.__pk !== String(r.TenLoai).trim())) {
+                                const { error } = await _supabase.from('HoSoNhanVien').update({ LoaiNhanSu: String(r.TenLoai).trim() }).eq('LoaiNhanSu', r.__pk);
+                                if (error) throw error;
+                            }
+                        }
                         if (toDelete.length) { const { error } = await _supabase.from(d.table).delete().in(d.pk, toDelete); if (error) throw error; }
                     }
                     await loadAll();
@@ -1953,18 +1972,26 @@
             }
 
             // ---------- XUẤT EXCEL THEO MẪU TÍNH LƯƠNG: chia đơn vị (Ban Giám đốc → KHTH → TCHC → …), mỗi loại nhân sự 1 sheet ----------
-            const LOAI_SHEET = ['Viên chức', 'Hợp đồng', 'HĐ 111', 'Chưa phân loại'];
+            // Mỗi lựa chọn của ô "Loại nhân sự" là 1 sheet (đúng tên trong danh sách), thêm "Chưa phân loại"
+            const loaiSheet = () => [...OPT.LoaiNhanSu, 'Chưa phân loại'];
             function loaiNhanSuXuat(u, hs) {
-                const f = foldVN(hs.LoaiNhanSu || '');
-                if (/111|dich vu/.test(f)) return 'HĐ 111';
-                if (/^vien chuc|biet phai/.test(f)) return 'Viên chức';
-                if (/hop dong/.test(f)) return 'Hợp đồng';
+                const f = foldVN(hs.LoaiNhanSu || '').trim();
+                const dung = OPT.LoaiNhanSu.find(o => foldVN(o) === f);
+                if (dung) return dung;
+                const theo = re => OPT.LoaiNhanSu.find(o => re.test(foldVN(o))) || 'Chưa phân loại';
+                if (f) {                                   // giá trị gõ tay / cũ: ghép gần đúng
+                    if (/111|dich vu/.test(f)) return theo(/dich vu/);
+                    if (/tap su/.test(f)) return theo(/tap su/);
+                    if (/biet phai/.test(f)) return theo(/biet phai/);
+                    if (/chuyen mon/.test(f)) return theo(/chuyen mon/);
+                    if (/lao dong|hop dong/.test(f)) return theo(/lao dong/);
+                    if (/vien chuc/.test(f)) return theo(/^vien chuc$/);
+                }
                 // Chưa chọn "Loại nhân sự": đoán theo loại hợp đồng, rồi theo mã viên chức
                 const h = foldVN(hs.LoaiHopDong || '');
-                if (/dich vu/.test(h)) return 'HĐ 111';
-                if (/^hdlv/.test(h)) return 'Viên chức';
-                if (/^hdld|thu viec/.test(h)) return 'Hợp đồng';
-                if (u.MA_VIEN_CHUC) return 'Viên chức';
+                if (/dich vu/.test(h)) return theo(/dich vu/);
+                if (/thu viec|^hdld/.test(h)) return theo(/lao dong/);
+                if (/^hdlv/.test(h) || u.MA_VIEN_CHUC) return theo(/^vien chuc$/);
                 return 'Chưa phân loại';
             }
             const XF = 'Times New Roman', VIEN = { style: 'thin', color: { rgb: '000000' } }, KE = { top: VIEN, bottom: VIEN, left: VIEN, right: VIEN };
@@ -2051,8 +2078,8 @@
                 });
                 const headers = Object.keys(items[0].o);
                 const wb = XLSX.utils.book_new();
-                const nhom = [['Tất cả', items], ...LOAI_SHEET.map(t => [t, items.filter(x => x.loai === t)])].filter(([t, arr]) => arr.length || t === 'Tất cả');
-                nhom.forEach(([ten, arr]) => XLSX.utils.book_append_sheet(wb, sheetHoSo(arr, headers, ten), ten));
+                const nhom = [['Tất cả', items], ...loaiSheet().map(t => [t, items.filter(x => x.loai === t)])].filter(([t, arr]) => arr.length || t === 'Tất cả');
+                nhom.forEach(([ten, arr]) => XLSX.utils.book_append_sheet(wb, sheetHoSo(arr, headers, ten), ten.replace(/[:\\/?*\[\]]/g, '-').slice(0, 31)));
                 XLSX.writeFile(wb, `HoSoNhanVien_${dateToStr(new Date())}.xlsx`);
                 showToast(`Đã xuất ${items.length} hồ sơ: ` + nhom.slice(1).map(([t, arr]) => `${t} ${arr.length}`).join(', ') + '.');
                 try { await logActivity('Xuất Excel hồ sơ nhân viên', `${items.length} nhân viên`); } catch (e) { }
