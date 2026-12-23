@@ -2796,6 +2796,10 @@
                         BHXH: u.BHXH || "",
                         CCHN: u.CCHN || "",
                         ...(u.MA_VIEN_CHUC !== undefined ? { MA_VIEN_CHUC: String(u.MA_VIEN_CHUC || '').trim() || null } : {}),
+                        // Lưu trữ tài liệu (SQL 27): chỉ Admin KHTH gửi 2 cột này (máy chủ cũng chỉ cho Admin KHTH đổi).
+                        // Người khác lưu (kể cả tự sửa hồ sơ) thì không gửi -> giữ nguyên giá trị trên máy chủ.
+                        ...(currentUser && currentUser.Role === 'Admin_KHTH' && u.DuocDungLuuTru !== undefined ? { DuocDungLuuTru: u.DuocDungLuuTru === true } : {}),
+                        ...(currentUser && currentUser.Role === 'Admin_KHTH' && u.DungLuongGB !== undefined ? { DungLuongGB: (u.DungLuongGB === null || u.DungLuongGB === '') ? null : (parseInt(u.DungLuongGB, 10) || null) } : {}),
                         NgayNghi: u.NgayNghi || ""
                     }));
                 }
