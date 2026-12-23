@@ -1474,6 +1474,14 @@
                             Hồi
                             Sức</label>
                     </div>
+                    <div id="u-luutru-wrap" class="hidden flex flex-wrap items-center gap-x-4 gap-y-2 pb-2">
+                        <label class="flex items-center cursor-pointer"><input type="checkbox" id="u-luutru" class="w-4 h-4 text-medical-600 rounded focus:ring-medical-500"
+                            onchange="document.getElementById('u-dungluong').disabled = !this.checked">
+                        <span class="ml-2 text-sm font-medium text-slate-700">Được dùng <b>Lưu trữ tài liệu</b> (Nextcloud) – chỉ Admin KHTH cấp</span></label>
+                        <label class="flex items-center gap-2 text-sm text-slate-700">Dung lượng riêng
+                            <input type="number" id="u-dungluong" min="1" max="10000" step="1" placeholder="20" class="w-20 px-2 py-1 border border-slate-300 rounded text-sm disabled:bg-slate-100"> GB</label>
+                        <span class="text-[11px] text-slate-500 w-full">Đăng nhập Nextcloud bằng tên + mật khẩu Lịch trực. Để trống dung lượng = 20 GB; thư mục khoa không tính vào dung lượng này.</span>
+                    </div>
                 </div>
 
                 <!-- KHU VỰC NÚT BẤM CỐ ĐỊNH -->
@@ -1518,6 +1526,13 @@
                     <input type="text" id="d-sdt"
                         class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-medical-500 outline-none"
                         placeholder="VD: 0274...">
+                </div>
+                <div id="d-link-wrap">
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Link Lưu trữ tài liệu (Nextcloud) của khoa/phòng</label>
+                    <input type="url" id="d-linkluutru"
+                        class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-medical-500 outline-none"
+                        placeholder="https://cloud.benhviencaungang.com/apps/files/files?dir=/...">
+                    <p class="text-[11px] text-slate-500 mt-1">Dán link của phòng trong file link_phong.csv. Để trống nếu phòng chưa dùng.</p>
                 </div>
                 <div class="flex justify-end space-x-3 pt-4 border-t">
                     <button type="button" onclick="closeDeptModal()"
@@ -2971,6 +2986,35 @@
             showToast('Đã đổi mật khẩu thành công!', 'success');
         }
 
+        // ====== LƯU TRỮ TÀI LIỆU (Nextcloud) – SQL 27 ======
+        const NEXTCLOUD_URL = 'https://cloud.benhviencaungang.com';
+        const coCotLuuTru = () => (MOCK_DB.users || []).some(u => u && Object.prototype.hasOwnProperty.call(u, 'DuocDungLuuTru')) || (currentUser && Object.prototype.hasOwnProperty.call(currentUser, 'DuocDungLuuTru'));
+        const coCotDungLuong = () => (MOCK_DB.users || []).some(u => u && Object.prototype.hasOwnProperty.call(u, 'DungLuongGB'));
+        const coCotLink = () => (MOCK_DB.khoa || []).some(k => k && Object.prototype.hasOwnProperty.call(k, 'LinkLuuTru'));
+        function moLuuTru() {
+            if (!currentUser || currentUser.DuocDungLuuTru !== true) return showToast('Bạn chưa được cấp quyền Lưu trữ tài liệu.', 'error');
+            const ds = (currentUser.KhoaList || []).map(m => MOCK_DB.khoa.find(k => k.MaKhoa === m)).filter(k => k && /^https:\/\//.test(k.LinkLuuTru || ''));
+            const mo = url => { const w = window.open(url, '_blank', 'noopener'); if (w) w.opener = null; };
+            if (ds.length === 1) return mo(ds[0].LinkLuuTru);
+            let el = document.getElementById('luutru-modal');
+            if (!el) {
+                el = document.createElement('div'); el.id = 'luutru-modal';
+                el.className = 'fixed inset-0 z-[70] bg-slate-900/50 flex items-center justify-center p-4';
+                el.addEventListener('click', e => { if (e.target === el) el.remove(); });
+                document.body.appendChild(el);
+            }
+            const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+            el.innerHTML = `<div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-5">
+                <div class="flex items-center justify-between mb-3"><h3 class="font-bold text-slate-800 flex items-center"><i data-lucide="hard-drive" class="w-5 h-5 mr-2 text-medical-600"></i>Lưu trữ tài liệu</h3>
+                <button onclick="document.getElementById('luutru-modal').remove()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+                ${ds.length ? `<p class="text-xs text-slate-500 mb-3">Chọn thư mục của phòng. Mở ở tab mới; đăng nhập bằng tài khoản Nextcloud được cấp.</p>
+                <div class="space-y-2">${ds.map(k => `<a href="${esc(k.LinkLuuTru)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 border rounded-lg hover:bg-medical-50 hover:border-medical-300 transition"><span class="font-medium text-slate-700">${esc(k.TenKhoa)}</span><i data-lucide="external-link" class="w-4 h-4 text-slate-400"></i></a>`).join('')}</div>`
+                : `<p class="text-sm text-slate-600 mb-3">Khoa/phòng của bạn chưa được gắn link thư mục. Nhờ Admin KHTH nhập link trong Quản lý Khoa/Phòng.</p>`}
+                <a href="${NEXTCLOUD_URL}" target="_blank" rel="noopener noreferrer" class="mt-4 block text-center text-sm text-medical-700 hover:underline">Mở trang Nextcloud (tất cả thư mục được cấp)</a>
+            </div>`;
+            if (window.lucide) lucide.createIcons();
+        }
+
         function openUnlockModal() {
             const m = document.getElementById('unlock-modal');
             if (m) { m.classList.remove('hidden'); m.classList.add('flex'); lucide.createIcons(); refreshLockedList(); }
@@ -3079,6 +3123,13 @@
                     
                     `);
                 }
+            }
+            // Menu Lưu trữ tài liệu (Nextcloud): chỉ người được Admin KHTH cấp quyền
+            if (currentUser.DuocDungLuuTru === true) {
+                menuHtml.push(`
+                    <li class="mt-4"><div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-2 ml-2">Tài liệu</div></li>
+                    <li><button onclick="moLuuTru()" class="w-full flex items-center text-left p-2 rounded-lg text-sky-700 hover:bg-sky-50 transition font-medium"><i data-lucide="hard-drive" class="w-4 h-4 mr-3"></i> Lưu trữ tài liệu</button></li>
+                `);
             }
             // Menu Hồ sơ nhân sự (trang riêng): chỉ Admin KHTH và Admin TCHC
             const laAdminTCHC = currentUser.Role === 'Admin_Khoa' && (currentUser.KhoaList || []).includes('TOCHUCHANHCHANH');
@@ -4130,6 +4181,11 @@
             const isKhoaAdmin = currentUser && currentUser.Role === 'Admin_Khoa';
 
             populateDeptDropdown();
+            // Quyền Lưu trữ tài liệu: chỉ Admin KHTH thấy và cấp, khi máy chủ đã có cột (SQL 27)
+            document.getElementById('u-luutru-wrap').classList.toggle('hidden', !(currentUser && currentUser.Role === 'Admin_KHTH' && coCotLuuTru()));
+            document.getElementById('u-luutru').checked = false;
+            document.getElementById('u-dungluong').value = '';
+            document.getElementById('u-dungluong').disabled = true;
 
             // Đánh dấu ⇄ các ô dùng chung với Hồ sơ nhân viên (QuanLyNV.html) và nút mở hồ sơ đầy đủ (Admin KHTH / Admin TCHC)
             ['u-hoten', 'u-mavc', 'u-dantoc', 'u-sdt', 'u-email', 'u-ngayvaolam', 'u-cccd', 'u-bhxh', 'u-cchn', 'u-cchs'].forEach(id => {
@@ -4209,6 +4265,9 @@
                     }
 
                     document.getElementById('u-cchs').checked = user.ChungChiHS;
+                    document.getElementById('u-luutru').checked = user.DuocDungLuuTru === true;
+                    document.getElementById('u-dungluong').value = user.DungLuongGB || '';
+                    document.getElementById('u-dungluong').disabled = user.DuocDungLuuTru !== true;
 
                     if (user.MaKhoa) {
                         const arr = user.MaKhoa.split(',').map(s => s.trim());
@@ -4399,6 +4458,15 @@
                 CCCD: cccdInput,
                 NgayNghi: ngayNghiVal
             };
+            if (coCotLuuTru()) {
+                const laKHTH = currentUser.Role === 'Admin_KHTH';
+                newUser.DuocDungLuuTru = laKHTH ? document.getElementById('u-luutru').checked : (existingUser ? existingUser.DuocDungLuuTru === true : false);
+                if (coCotDungLuong()) {
+                    const gb = parseInt(document.getElementById('u-dungluong').value, 10);
+                    if (laKHTH && document.getElementById('u-dungluong').value && !(gb >= 1 && gb <= 10000)) return showToast('Dung lượng phải từ 1 đến 10000 GB', 'error');
+                    newUser.DungLuongGB = laKHTH ? (gb >= 1 ? gb : null) : (existingUser && existingUser.DungLuongGB != null ? existingUser.DungLuongGB : null);
+                }
+            }
 
             if (formMode === 'add' && MOCK_DB.users.some(u => String(u.MaNV) === String(maNV))) {
                 return showToast("Mã NV đã tồn tại trong hệ thống! Vui lòng thử lại.", "error");
@@ -4516,6 +4584,9 @@
                 document.getElementById('d-makhoa').readOnly = true;
                 document.getElementById('d-makhoa').value = ""; document.getElementById('d-tenkhoa').value = ""; document.getElementById('d-sdt').value = "";
             }
+            const coLink = coCotLink();
+            document.getElementById('d-link-wrap').classList.toggle('hidden', !coLink);
+            document.getElementById('d-linkluutru').value = (id && coLink) ? ((MOCK_DB.khoa.find(x => x.MaKhoa === id) || {}).LinkLuuTru || '') : '';
             document.getElementById('dept-modal').classList.remove('hidden');
         }
 
@@ -4524,12 +4595,17 @@
         async function saveDepartment(e) {
             e.preventDefault();
             const m = document.getElementById('d-makhoa').value.toUpperCase().trim(); const t = document.getElementById('d-tenkhoa').value.trim(); const sdt = document.getElementById('d-sdt').value.trim();
+            // Link Lưu trữ tài liệu: chỉ gửi khi máy chủ đã có cột (SQL 27); phải là https://
+            const coLink = coCotLink();
+            const link = coLink ? document.getElementById('d-linkluutru').value.trim() : '';
+            if (link && !/^https:\/\/[^\s"<>]+$/.test(link)) return showToast('Link Lưu trữ phải bắt đầu bằng https://', 'error');
+            const them = coLink ? { LinkLuuTru: link || null } : {};
             if (document.getElementById('d-form-mode').value === 'add') {
                 if (MOCK_DB.khoa.some(x => x.MaKhoa === m)) return showToast("Mã Khoa này đã tồn tại!", "error");
-                MOCK_DB.khoa.push({ MaKhoa: m, TenKhoa: t, SDT: sdt }); await logActivity("Thêm khoa", `Mã: ${m}`);
+                MOCK_DB.khoa.push({ MaKhoa: m, TenKhoa: t, SDT: sdt, ...them }); await logActivity("Thêm khoa", `Mã: ${m}`);
             } else {
                 const i = MOCK_DB.khoa.findIndex(x => x.MaKhoa === m);
-                if (i > -1) MOCK_DB.khoa[i] = { MaKhoa: m, TenKhoa: t, SDT: sdt }; await logActivity("Sửa khoa", `Mã: ${m}`);
+                if (i > -1) MOCK_DB.khoa[i] = { ...MOCK_DB.khoa[i], MaKhoa: m, TenKhoa: t, SDT: sdt, ...them }; await logActivity("Sửa khoa", `Mã: ${m}`);
             }
             closeDeptModal(); renderAdminDepartmentsTable(); populateDeptDropdown(); await syncWithGAS('sync_KhoaPhong', MOCK_DB.khoa);
             showToast("Lưu thông tin khoa thành công", "success");
