@@ -2314,7 +2314,7 @@
 
                 // NHỊP 4: Tải dữ liệu phụ trợ
                 const { data: thongBao } = await _supabase.from('ThongBao').select('*').limit(100);
-                const { data: auditLogs } = await _supabase.from('LichSuThaoTac').select('*').order('ThoiGian', { ascending: false }).limit(30);
+                const { data: auditLogs } = await _supabase.from('LichSuThaoTac').select('*').order('ID', { ascending: false })   /* ID = LOG_<mili-giây> tăng theo thời gian; ThoiGian là chữ 'giờ ngày' nên sắp sai */.limit(30);
 
                 if (khoa) MOCK_DB.khoa = khoa.map(k => ({ ...k, MaKhoa: String(k.MaKhoa).trim() }));
                 if (loaiCa) MOCK_DB.loaiCa = loaiCa.map(lc => ({ ...lc, MaLoaiCa: String(lc.MaLoaiCa).trim() }));
@@ -2414,7 +2414,7 @@
                     fetchAllSupabase('PhieuLichTruc'),
                     fetchAllSupabase('ChiTietLichTruc'),
                     fetchAllSupabase('ThongBao'),
-                    _supabase.from('LichSuThaoTac').select('*').order('ThoiGian', { ascending: false }).limit(200),
+                    _supabase.from('LichSuThaoTac').select('*').order('ID', { ascending: false })   /* ID = LOG_<mili-giây> tăng theo thời gian; ThoiGian là chữ 'giờ ngày' nên sắp sai */.limit(200),
                     fetchAllSupabase('CauHinhKySo')
                 ]);
 
@@ -2638,7 +2638,7 @@
                     fetchAllSupabase('PhieuLichTruc'),
                     fetchAllSupabase('ChiTietLichTruc'),
                     fetchAllSupabase('ThongBao'),
-                    _supabase.from('LichSuThaoTac').select('*').order('ThoiGian', { ascending: false }).limit(200),
+                    _supabase.from('LichSuThaoTac').select('*').order('ID', { ascending: false })   /* ID = LOG_<mili-giây> tăng theo thời gian; ThoiGian là chữ 'giờ ngày' nên sắp sai */.limit(200),
                     fetchAllSupabase('CauHinhKySo')
                 ]);
 
