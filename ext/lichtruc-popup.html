@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Lịch trực - BVĐKKV Cầu Ngang</title>
+<title>CNG Hospital - BVĐKKV Cầu Ngang</title>
 <!-- lichtruc-popup.html – ĐẶT TRÊN MÁY CHỦ. Sửa file này là popup trên mọi máy tự cập nhật. -->
 <style>
 * { box-sizing: border-box; }
@@ -47,7 +47,7 @@ tr.now td { background: #fef9c3; }
 
   <!-- ĐĂNG NHẬP -->
   <div id="view-login" class="hidden">
-    <div class="brand">LỊCH TRỰC<br><span>BVĐKKV Cầu Ngang</span></div>
+    <div class="brand">CNG HOSPITAL<br><span>BVĐKKV Cầu Ngang</span></div>
     <form id="login-form">
       <label>Tài khoản</label>
       <input id="username" autocomplete="off" required>
@@ -141,7 +141,7 @@ async function loadProfile(tok) {
   if (!Array.isArray(p) || !p.length) throw new Error('Tài khoản chưa được cấp quyền. Liên hệ KHTH.');
   const pr = p[0];
   if (pr.ngay_nghi) throw new Error('Tài khoản đã nghỉ việc!');
-  if (pr.must_change) throw new Error('Bạn đang dùng mật khẩu mặc định. Hãy đăng nhập trang Lịch trực chính để đổi mật khẩu trước.');
+  if (pr.must_change) throw new Error('Bạn đang dùng mật khẩu mặc định. Hãy đăng nhập trang CNG Hospital chính để đổi mật khẩu trước.');
   return {
     MaNV: pr.ma_nv, HoTen: pr.ho_ten, Role: pr.role,
     KhoaList: (Array.isArray(k) ? k : []).map(x => String(x.ma_khoa).trim()).filter(Boolean),
