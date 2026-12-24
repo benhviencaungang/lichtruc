@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.10.8',
+    VERSION: '3.10.9',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -30,7 +30,7 @@
   };
   if (window.__ltGuardLoaded) return;
   window.__ltGuardLoaded = true;
-  console.log('[CNG Hospital] his-guard phiên bản', CFG.VERSION, '-', location.href);
+  console.log('[Lịch trực] his-guard phiên bản', CFG.VERSION, '-', location.href);
 
   const RA_KHOA_ID = 'txtTHOIGIANKETTHUC';
   const BTN_SELECTOR = ['btnSave', 'btnKyCa', 'btnSaveRv', 'btnSaveCv'].map(id => '#' + id).join(',');
@@ -166,7 +166,7 @@
     const $ = id => doc.getElementById(id);
     let bypass = false, busy = false;
     const accepted = {}, lastKey = {};
-    console.log('[CNG Hospital] Đã gắn kiểm tra vào form');
+    console.log('[Lịch trực] Đã gắn kiểm tra vào form');
 
     function refTime() { return (CFG.DUNG_GIO_RA_KHOA && parseVN($(RA_KHOA_ID)?.value)) || new Date(); }
     function dutyDate() {
@@ -581,7 +581,7 @@
     if (!fullName) return;                       // footer chưa điền tên → lần quét sau
     raTrucDone = true;
     const deptName = (doc.getElementById('footer-content-deptname')?.textContent || '').trim();
-    if (laKhoaTamDung(deptName)) { console.log('[CNG Hospital] Khoa', deptName, 'tạm chưa áp dụng kiểm tra lịch trực'); return; }
+    if (laKhoaTamDung(deptName)) { console.log('[Lịch trực] Khoa', deptName, 'tạm chưa áp dụng kiểm tra lịch trực'); return; }
     const userName = (doc.getElementById('footer-content-username')?.textContent || '').trim() || fullName;
 
     const now = new Date();
@@ -595,7 +595,7 @@
     try {
       const [nv, khoa] = await Promise.all([getNV(), getKhoa()]);
       let cands = nv.filter(n => norm(n.HoTen) === norm(fullName));
-      if (!cands.length) { console.log('[CNG Hospital] Không tìm thấy', fullName, 'trong bảng NhanVien'); return; }
+      if (!cands.length) { console.log('[Lịch trực] Không tìm thấy', fullName, 'trong bảng NhanVien'); return; }
       // Trùng tên → ưu tiên người thuộc đúng khoa đang đăng nhập
       const k = khoa.find(x => norm(x.TenKhoa) === norm(deptName)) ||
         khoa.find(x => deptName && (norm(x.TenKhoa).includes(norm(deptName)) || norm(deptName).includes(norm(x.TenKhoa))));
@@ -613,7 +613,7 @@
       const isBS = /^(bs|bác sĩ|bac si)/i.test(String(yShift.ChucDanh || '').trim());
       showRaTruc(doc, { name: fullName, dept: deptName, yest, today, who: isBS ? 'Bác sĩ' : 'Nhân viên', readKey });
     } catch (e) {
-      console.warn('[CNG Hospital] Không kiểm tra được ra trực:', e.message);
+      console.warn('[Lịch trực] Không kiểm tra được ra trực:', e.message);
     }
   }
 
