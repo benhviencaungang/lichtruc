@@ -543,8 +543,7 @@
                 let nam = bl ? (+bl.SoNamNangBac || 0) : 3;
                 const bac = +(bacLuong ?? hs.BacLuong) || 0;
                 const bacCuoi = arr.length && bac >= arr.length;
-                if ((+hs.PC_VuotKhung || 0) > 0) nam = 1;                 // đang hưởng vượt khung: mỗi năm +1%
-                else if (bacCuoi) nam = 3;                                // bậc cuối: vượt khung 5% sau 3 năm
+                if ((+hs.PC_VuotKhung || 0) > 0 || bacCuoi) nam = 1;      // hết bậc / đang hưởng vượt khung: nâng 1 năm 1 lần
                 const goc = nd(hs.NgayHuongBac), tay = nd(hs.NgayNangBacTiep);
                 if (!goc && !tay) return { hienTai: '', keTiep: '', tuTinh: true, nam, bacCuoi, daQuaKy: false };
                 if (!nam && !tay) return { hienTai: goc, keTiep: '', tuTinh: true, nam, bacCuoi, daQuaKy: false };
@@ -1059,7 +1058,7 @@
                 if (!c.keTiep) { h.className = 'text-[11px] mt-1 text-slate-500'; h.textContent = c.nam ? 'Nhập "Ngày hưởng bậc hiện tại" để tự tính.' : 'Lương thỏa thuận: không tự tính nâng bậc.'; return; }
                 const d = d2vn(c.keTiep), ht = d2vn(c.hienTai);
                 h.className = 'text-[11px] mt-1 ' + (o.value && !c.daQuaKy ? 'text-orange-600' : 'text-emerald-700');
-                h.textContent = (o.value && !c.daQuaKy ? `Nâng lương trước hạn: ${d}` : `Tự tính theo thời hạn (${(+($('hsf-PC_VuotKhung')?.value) || 0) > 0 ? '1 năm, vượt khung +1%/năm' : c.nam + ' năm' + (c.bacCuoi ? ', bậc cuối - xét vượt khung' : '')}): ${d}`)
+                h.textContent = (o.value && !c.daQuaKy ? `Nâng lương trước hạn: ${d}` : `Tự tính theo thời hạn (${(+($('hsf-PC_VuotKhung')?.value) || 0) > 0 ? '1 năm, vượt khung +1%/năm' : c.bacCuoi ? '1 năm, đã hết bậc - xét vượt khung' : c.nam + ' năm'}): ${d}`)
                     + (c.daQuaKy ? ` · Đã hết chu kỳ, ngày hưởng hiện tại thành ${ht} (lưu hồ sơ để cập nhật)` : '')
                     + (o.value && !c.daQuaKy ? ' · Xóa ô này để quay về tính theo thời hạn' : ' · Chỉ nhập ô này khi được nâng lương trước hạn');
             }
@@ -2247,7 +2246,7 @@
                             'Ngày nâng bậc': d2vn(k.soBac || k.vkTang ? k.ngayMoi : ck.keTiep), 'Còn (ngày)': k.soBac || k.vkTang ? '' : conNgay(ck.keTiep),
                             'Bậc mới': bacTiep, 'Hệ số mới': bacTiep ? +arr[bacTiep - 1] : '',
                             'Vượt khung': vk > 0 ? `${vk}% → ${k.vkTang ? k.vkMoi : vk + 1}%` : '',
-                            'Ghi chú': k.vkTang ? `QUÁ HẠN – chưa cập nhật vượt khung (tăng ${k.vkTang}%)` : vk > 0 ? 'Vượt khung: mỗi năm +1%' : k.soBac ? `QUÁ HẠN – chưa cập nhật (lên ${k.soBac} bậc)` : (ck.bacCuoi ? 'Bậc cuối – xét vượt khung' : (nd(hs.NgayNangBacTiep) ? 'Nâng lương trước hạn' : ''))
+                            'Ghi chú': k.vkTang ? `QUÁ HẠN – chưa cập nhật vượt khung (tăng ${k.vkTang}%)` : vk > 0 ? 'Vượt khung: mỗi năm +1%' : k.soBac ? `QUÁ HẠN – chưa cập nhật (lên ${k.soBac} bậc)` : (ck.bacCuoi ? 'Hết bậc – nâng 1 năm 1 lần (xét vượt khung)' : (nd(hs.NgayNangBacTiep) ? 'Nâng lương trước hạn' : ''))
                         };
                     }
                 },
