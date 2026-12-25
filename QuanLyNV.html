@@ -744,7 +744,7 @@
                     return `<div role="button" tabindex="0" onclick="HSNV.setQuick('${k}')" class="cursor-pointer text-left bg-white p-3 rounded-xl border ${on ? 'border-' + color + '-500 ring-2 ring-' + color + '-200' : 'border-slate-200'} shadow-sm hover:bg-${color}-50 transition">
                 <div class="flex items-center text-xs text-slate-500"><i data-lucide="${icon}" class="w-4 h-4 mr-1 text-${color}-600"></i>${label}</div>
                 <div class="flex items-end justify-between mt-1"><div class="text-xl font-bold text-${color}-700">${n}</div>
-                ${n ? `<button type="button" title="Xuất Excel danh sách này" onclick="event.stopPropagation(); HSNV.xuatNhac('${k}')" class="text-[11px] px-2 py-0.5 rounded border border-${color}-300 text-${color}-700 bg-white hover:bg-${color}-100 flex items-center"><i data-lucide="file-spreadsheet" class="w-3 h-3 mr-1"></i>Excel</button>` : ''}</div></div>`;
+                <div class="flex gap-1">${n ? `<button type="button" title="Xuất Excel danh sách này" onclick="event.stopPropagation(); HSNV.xuatNhac('${k}')" class="text-[11px] px-2 py-0.5 rounded border border-${color}-300 text-${color}-700 bg-white hover:bg-${color}-100 flex items-center"><i data-lucide="file-spreadsheet" class="w-3 h-3 mr-1"></i>Excel</button>` : ''}${k === 'nangLuong' ? `<button type="button" title="Biểu mẫu theo dõi thời gian nâng bậc lương toàn viện (mẫu TCHC): TỔNG, ĐH, CĐ, TC, VK" onclick="event.stopPropagation(); HSNV.xuatBieuMauNangBac()" class="text-[11px] px-2 py-0.5 rounded border border-teal-300 text-teal-700 bg-white hover:bg-teal-100 flex items-center"><i data-lucide="table-2" class="w-3 h-3 mr-1"></i>Biểu mẫu</button>` : ''}</div></div></div>`;
                 }).join('');
             }
 
@@ -2251,6 +2251,113 @@
                 try { await logActivity('Xuất Excel nhắc hạn', `${ten}: ${items.length} người`); } catch (e) { }
             }
 
+            // ---------- BIỂU MẪU "DANH SÁCH THEO DÕI THỜI GIAN NÂNG BẬC LƯƠNG" (theo mẫu NĂM 2026 của phòng TCHC) ----------
+            // Sheet TỔNG (chia đơn vị) + ĐH / CĐ / TC (theo bảng lương) + VK (đang hưởng thâm niên vượt khung).
+            // Ngày hưởng bậc hiện tại của mỗi người đặt vào đúng cột NĂM của ngày đó.
+            const HS_A1 = [2.34, 2.67, 3, 3.33, 3.66, 3.99, 4.32, 4.65, 4.98], HS_A0 = [2.1, 2.41, 2.72, 3.03, 3.34, 3.65, 3.96, 4.27, 4.58, 4.89];
+            const NHOM_NB = { 'ĐH': 'BẬC ĐẠI HỌC', 'CĐ': 'BẬC CAO ĐẲNG', 'TC': 'BẬC TRUNG CẤP', 'VK': 'THÂM NIÊN VƯỢT KHUNG' };
+            function nhomNangBac(hs) {
+                if ((+hs.PC_VuotKhung || 0) > 0) return 'VK';
+                const loai = hs.LoaiVC || loaiTheoCDNN(hs.MaCDNN) || '';
+                const t = (loai + ' ' + ((S.bangLuong[loai] || {}).TenLoai || '')).toUpperCase();
+                if (/A0/.test(t)) return 'CĐ';
+                if (/A[1-3]/.test(t)) return 'ĐH';
+                if (/(^|[^A-Z])B([^A-Z]|$)|C[1-3]|NHÂN VIÊN|THỪA HÀNH|PHỤC VỤ/.test(t)) return 'TC';
+                const td = ((findTD(hs.MaTrinhDo) || {}).TenTrinhDo || '').toUpperCase();
+                if (/CAO ĐẲNG/.test(td)) return 'CĐ';
+                if (/ĐẠI HỌC|THẠC|TIẾN SĨ|CHUYÊN KHOA|BÁC SĨ|DƯỢC SĨ|CỬ NHÂN|KỸ SƯ/.test(td)) return 'ĐH';
+                if (/TRUNG CẤP|SƠ CẤP/.test(td)) return 'TC';
+                const h = +hs.HeSoLuong || 0, co = a => a.some(x => Math.abs(x - h) < 0.005);
+                return co(HS_A1) ? 'ĐH' : co(HS_A0) ? 'CĐ' : 'TC';
+            }
+            const soNgayExcel = s => { const [y, m, d] = s.split('-').map(Number); return (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000; };
+
+            function sheetNangBac(rows, kieu, namDau, namCuoi) {
+                const vk = kieu === 'VK', tong = kieu === 'TỔNG';
+                const nams = []; for (let y = namDau; y <= namCuoi; y++) nams.push(y);
+                const dau = ['Số TT', 'Họ và Tên', 'Chức vụ và trình độ chuyên môn', 'Mã ngạch lương', 'Hệ số lương', ...(vk ? ['TNVK'] : []), ...(tong ? ['Nhóm'] : []), ...nams, 'Ghi chú'];
+                const W = dau.length, cNam = 5 + (vk || tong ? 1 : 0), cGhi = W - 1;
+                const aoa = [['Đơn vị: BỆNH VIỆN ĐA KHOA KHU VỰC CẦU NGANG'], ['Mã QHNS: ' + (S.cfg.MaQHNS || '1030913')], [],
+                    ['DANH SÁCH THEO DÕI THỜI GIAN NÂNG BẬC LƯƠNG'], [tong ? `NĂM ${namCuoi - 1}` : NHOM_NB[kieu]], dau, [], [],
+                    ['A', 'B', 'C', 1, 2, ...(vk ? ['D'] : []), ...(tong ? ['D'] : [])]];
+                const loaiDong = [], ngayO = [];
+                let stt = 0, tongHS = 0, last = null;
+                rows.forEach(x => {
+                    if (tong && x.dv.key !== last) { last = x.dv.key; loaiDong[aoa.length] = 'dv'; aoa.push(['', x.dv.ten + ' :']); }
+                    const hs = x.hs, ngay = nd(hs.NgayHuongBac), r = new Array(W).fill('');
+                    r[0] = ++stt; r[1] = x.u.HoTen || ''; r[2] = x.cd; r[3] = x.maNgach;
+                    r[4] = hs.HeSoLuong ? +hs.HeSoLuong : ''; tongHS += +hs.HeSoLuong || 0;
+                    if (vk) r[5] = (+hs.PC_VuotKhung || 0) / 100;
+                    if (tong) r[5] = x.nhom;
+                    const ghi = [];
+                    if (ngay) {
+                        const y = +ngay.slice(0, 4);
+                        if (y >= namDau && y <= namCuoi) { r[cNam + y - namDau] = soNgayExcel(ngay); ngayO.push([aoa.length, cNam + y - namDau]); }
+                        else ghi.push('Hưởng bậc từ ' + d2vn(ngay));
+                    } else ghi.push('Chưa có ngày hưởng bậc');
+                    if (hs.GhiChuLuong) ghi.push(String(hs.GhiChuLuong).trim());
+                    r[cGhi] = ghi.join('; ');
+                    aoa.push(r);
+                });
+                const cuoi = aoa.length; loaiDong[cuoi] = 'tong';
+                const rT = new Array(W).fill(''); rT[1] = `TỔNG CỘNG : ${stt} người`; rT[4] = Math.round(tongHS * 100) / 100; aoa.push(rT);
+                const ws = XLSX.utils.aoa_to_sheet(aoa);
+                ngayO.forEach(([r, c]) => { const o = oXL(ws, r, c); o.t = 'n'; o.z = 'dd/mm/yyyy'; });
+                const F = (sz, b) => ({ name: XF, sz, bold: !!b });
+                datKieu(ws, 0, 0, { font: F(13, 1) });
+                datKieu(ws, 1, 0, { font: F(12, 1), alignment: { horizontal: 'center' } });
+                datKieu(ws, 3, 0, { font: F(15, 1), alignment: { horizontal: 'center' } });
+                datKieu(ws, 4, 0, { font: F(15, 1), alignment: { horizontal: 'center' } });
+                for (let r = 5; r <= cuoi; r++) for (let c = 0; c < W; c++) {
+                    if (r === 6 || r === 7) { datKieu(ws, r, c, { border: KE }); continue; }
+                    const o = oXL(ws, r, c), so = typeof o.v === 'number', ld = loaiDong[r];
+                    if (r === 5 || r === 8) { datKieu(ws, r, c, { border: KE, font: F(12, 1), alignment: { horizontal: 'center', wrapText: true } }); continue; }
+                    datKieu(ws, r, c, {
+                        border: KE, font: F(12, ld), alignment: { horizontal: c === 0 || (so && c >= 4) || c === 3 ? 'center' : 'left', wrapText: c === 1 || c === 2 || c === cGhi },
+                        fill: ld === 'tong' ? { patternType: 'solid', fgColor: { rgb: 'DBEAFE' } } : ld === 'dv' ? { patternType: 'solid', fgColor: { rgb: 'F1F5F9' } } : undefined
+                    });
+                    if (c === 4 && so) o.z = '0.00';
+                    if (vk && c === 5 && so && r > 8 && !ld) o.z = '0%';
+                }
+                const mg = (r1, c1, r2, c2) => ({ s: { r: r1, c: c1 }, e: { r: r2, c: c2 } });
+                ws['!merges'] = [mg(1, 0, 1, 2), mg(3, 0, 3, W - 1), mg(4, 0, 4, W - 1), ...dau.map((_, c) => mg(5, c, 7, c))];
+                loaiDong.forEach((ld, r) => { if (ld === 'dv') ws['!merges'].push(mg(r, 1, r, W - 1)); });
+                ws['!merges'].push(mg(cuoi, 1, cuoi, 3));
+                ws['!cols'] = dau.map((h, c) => ({ wch: c === 0 ? 6 : c === 1 ? 28 : c === 2 ? 24 : c === 3 ? 13 : c === 4 ? 9 : c === cGhi ? 26 : typeof h === 'number' ? 13 : 9 }));
+                ws['!rows'] = []; ws['!rows'][2] = { hpt: 6 }; ws['!rows'][3] = { hpt: 24 }; ws['!rows'][4] = { hpt: 24 }; ws['!rows'][7] = { hpt: 30 };
+                ws['!freeze'] = { xSplit: 2, ySplit: 9 }; ws['!views'] = [{ state: 'frozen', xSplit: 2, ySplit: 9 }];
+                ws['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 };
+                return ws;
+            }
+
+            async function xuatBieuMauNangBac() {
+                if (!isAdmin()) return showToast(NO_PERM, 'error');
+                const nh = prompt('Biểu mẫu theo dõi nâng bậc lương của năm:', String(new Date().getFullYear()));
+                if (nh === null) return;
+                const nam = parseInt(nh, 10);
+                if (!(nam >= 2000 && nam <= 2100)) return showToast('Năm không hợp lệ.', 'error');
+                const list = filteredUsers(false).filter(u => !u.NgayNghi);
+                if (!list.length) return showToast('Không có nhân viên đang làm việc.', 'warning');
+                try { await ensureXLSX(); } catch (e) { return showToast(e.message, 'error'); }
+                const rows = list.map(u => {
+                    const hs = S.hoso[u.MaNV] || {}, cd = findCDNN(hs.MaCDNN), cv = findCV(hs.MaChucVu);
+                    const td = (findTD(hs.MaTrinhDo) || {}).TenTrinhDo || '';
+                    const chucDanh = [cd ? cd.TenCDNN : td, cv ? cv.TenChucVu : ''].filter(Boolean).join(' - ');
+                    return { u, hs, dv: donVi(u), nhom: nhomNangBac(hs), cd: chucDanh, maNgach: (cd && cd.MaSo) || '' };
+                });
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, sheetNangBac(rows, 'TỔNG', nam - 2, nam + 1), 'TỔNG');
+                const dem = {};
+                ['ĐH', 'CĐ', 'TC', 'VK'].forEach(k => {
+                    const arr = rows.filter(x => x.nhom === k); dem[k] = arr.length;
+                    XLSX.utils.book_append_sheet(wb, sheetNangBac(arr, k, k === 'VK' ? nam - 1 : nam - 2, nam + 1), k);
+                });
+                XLSX.writeFile(wb, `BieuMau_NangBacLuong_${nam}.xlsx`);
+                showToast(`Đã xuất biểu mẫu nâng bậc ${nam}: ĐH ${dem['ĐH']}, CĐ ${dem['CĐ']}, TC ${dem['TC']}, VK ${dem['VK']}.`);
+                try { await logActivity('Xuất biểu mẫu nâng bậc lương', `Năm ${nam}: ${rows.length} người`); } catch (e) { }
+            }
+
+
             async function exportExcel() {
                 if (!isAdmin()) return showToast(NO_PERM, 'error');
                 const list = filteredUsers();
@@ -2308,7 +2415,7 @@
                 runLyLich, applyLyLich, clearLyLich, reparseLyLich, _parseLyLich: t => parseLyLich(t),
                 uploadTep, viewTep, delTep, onFolderSelect, pickFolder, newSubFolder, toggleFolder, expandAll, toggleMove, moveTep, startRename, renameFolder,
                 openDanhMuc, closeDanhMuc, dmTab, dmAdd, dmDel, saveDanhMuc,
-                exportExcel, xuatNhac,
+                exportExcel, xuatNhac, xuatBieuMauNangBac,
                 openUuDai, udClose, udRender, udDem, udSua, udTick, udChonTatCa, udApplyChung, udSave,
                 _test: { ngayNghiHuu, tinhLuong, S }
             };
