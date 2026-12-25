@@ -12,7 +12,7 @@
   if (window.__noelDaChay) return; window.__noelDaChay = true;
 
   var now = new Date(), m = now.getMonth() + 1, d = now.getDate();
-  var trongMua = (m === 12);   // chỉ chạy 01/12 – 31/12 (sau đó dành cho giao diện Tết)
+  var trongMua = (m === 12) && now < new Date(2026, 11, 25, 18, 0);   // Noel 2026 dừng từ 18:00 25/12 để nhường giao diện Tết
   var epBat = /[?&]noel=1\b/.test(location.search);
   if (!trongMua && !epBat) return;
 
