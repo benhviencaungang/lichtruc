@@ -147,7 +147,7 @@
       var a = i * 72 - 90, rad = a * Math.PI / 180,
         cx = (x + Math.cos(rad) * r * .6).toFixed(1), cy = (y + Math.sin(rad) * r * .6).toFixed(1);
       s += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + (r * .52).toFixed(1) + '" ry="' + (r * .64).toFixed(1) +
-        '" transform="rotate(' + (a + 90) + ' ' + cx + ' ' + cy + ')" fill="url(#tetCanhMai)" stroke="' + MAI_DAM + '" stroke-width=".5"/>';
+        '" transform="rotate(' + (a + 90) + ' ' + cx + ' ' + cy + ')" fill="url(#tetCanhMai' + SFX + ')" stroke="' + MAI_DAM + '" stroke-width=".5"/>';
     }
     for (var j = 0; j < 6; j++) {
       var b = j * 60 * Math.PI / 180;
@@ -160,16 +160,20 @@
     return '<ellipse cx="' + x + '" cy="' + y + '" rx="' + (r * .55) + '" ry="' + (r * .75) + '" fill="#a3e635"/>' +
       '<ellipse cx="' + x + '" cy="' + (y - r * .2) + '" rx="' + (r * .4) + '" ry="' + (r * .5) + '" fill="' + MAI + '"/>';
   }
-  var DEFS = '<defs><radialGradient id="tetCanhMai" cx="50%" cy="85%" r="80%"><stop offset="0" stop-color="#fef08a"/>' +
+  // Mỗi hình có bộ màu (gradient) với id riêng: id trùng nhau thì trình duyệt lấy cái đầu tiên, nếu nó nằm trong
+  // phần đang ẩn (vd trang đăng nhập sau khi đã đăng nhập) thì mọi hình khác mất màu.
+  var SFX = '', demSvg = 0;
+  function moiBoMau() { SFX = '_' + (++demSvg); return defs(); }
+  function defs() { return '<defs><radialGradient id="tetCanhMai' + SFX + '" cx="50%" cy="85%" r="80%"><stop offset="0" stop-color="#fef08a"/>' +
     '<stop offset=".6" stop-color="' + MAI + '"/><stop offset="1" stop-color="' + MAI_DAM + '"/></radialGradient>' +
-    '<linearGradient id="tetGo" x1="0" x2="1"><stop offset="0" stop-color="#7c4a24"/><stop offset="1" stop-color="' + CANH + '"/></linearGradient>' +
-    '<linearGradient id="tetChauG" x1="0" x2="1"><stop offset="0" stop-color="#1e3a8a"/><stop offset=".5" stop-color="#2563eb"/><stop offset="1" stop-color="#1e40af"/></linearGradient>' +
-    '<radialGradient id="tetDenG" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fca5a5"/><stop offset=".45" stop-color="#ef4444"/><stop offset="1" stop-color="#991b1b"/></radialGradient>' +
-    '<radialGradient id="tetSang" r="50%"><stop offset="0" stop-color="#fde68a" stop-opacity=".9"/><stop offset="1" stop-color="#fde68a" stop-opacity="0"/></radialGradient></defs>';
+    '<linearGradient id="tetGo' + SFX + '" x1="0" x2="1"><stop offset="0" stop-color="#7c4a24"/><stop offset="1" stop-color="' + CANH + '"/></linearGradient>' +
+    '<linearGradient id="tetChauG' + SFX + '" x1="0" x2="1"><stop offset="0" stop-color="#1e3a8a"/><stop offset=".5" stop-color="#2563eb"/><stop offset="1" stop-color="#1e40af"/></linearGradient>' +
+    '<radialGradient id="tetDenG' + SFX + '" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fca5a5"/><stop offset=".45" stop-color="#ef4444"/><stop offset="1" stop-color="#991b1b"/></radialGradient>' +
+    '<radialGradient id="tetSang' + SFX + '" r="50%"><stop offset="0" stop-color="#fde68a" stop-opacity=".9"/><stop offset="1" stop-color="#fde68a" stop-opacity="0"/></radialGradient></defs>'; }
 
   function canhMai() {
-    var d = document.createElement('div'); d.id = 'tet-canh'; d.className = 'tet-goc';
-    var g = '<path d="M-5 8 C40 20 70 30 120 26 C150 24 175 34 205 52" stroke="url(#tetGo)" stroke-width="5.5" fill="none" stroke-linecap="round"/>' +
+    moiBoMau(); var d = document.createElement('div'); d.id = 'tet-canh'; d.className = 'tet-goc';
+    var g = '<path d="M-5 8 C40 20 70 30 120 26 C150 24 175 34 205 52" stroke="url(#tetGo' + SFX + ')" stroke-width="5.5" fill="none" stroke-linecap="round"/>' +
       '<path d="M60 26 C70 44 66 60 78 76" stroke="' + CANH + '" stroke-width="3" fill="none" stroke-linecap="round"/>' +
       '<path d="M130 28 C136 10 150 4 164 2" stroke="' + CANH + '" stroke-width="2.6" fill="none" stroke-linecap="round"/>' +
       '<path d="M165 38 C172 54 168 68 176 80" stroke="' + CANH + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
@@ -179,18 +183,18 @@
     [[30,14,8],[58,22,9],[80,74,8],[100,27,10],[128,28,8],[150,6,8],[166,2,6],[184,42,9],[176,78,7],[204,52,8],[68,46,6],[118,16,5]]
       .forEach(function (p, i) { g += hoa(p[0], p[1], p[2], i * 17); });
     [[40,12,5],[112,36,5],[158,30,4],[196,46,4]].forEach(function (p) { g += nu(p[0], p[1], p[2]); });
-    d.innerHTML = '<svg width="240" height="96" viewBox="-6 -6 246 102" aria-hidden="true">' + DEFS +
+    d.innerHTML = '<svg width="240" height="96" viewBox="-6 -6 246 102" aria-hidden="true">' + defs() +
       '<g transform="translate(240 0) scale(-1 1)"><g class="tet-bam" data-bam="canh"><title>Bấm để rắc hoa mai</title>' + g + '</g></g></svg>';
     return d;
   }
   function longDen(chu) {
-    var d = document.createElement('div'); d.className = 'tet-den';
-    d.innerHTML = '<svg width="34" height="60" viewBox="0 0 40 70" aria-hidden="true">' + DEFS +
-      '<circle class="sang" cx="20" cy="30" r="30" fill="url(#tetSang)"/>' +
+    moiBoMau(); var d = document.createElement('div'); d.className = 'tet-den';
+    d.innerHTML = '<svg width="34" height="60" viewBox="0 0 40 70" aria-hidden="true">' + defs() +
+      '<circle class="sang" cx="20" cy="30" r="30" fill="url(#tetSang' + SFX + ')"/>' +
       '<g class="tet-bam" data-bam="den"><title>Bấm vào lồng đèn</title>' +
       '<line x1="20" y1="0" x2="20" y2="10" stroke="#a16207" stroke-width="1.5"/>' +
       '<rect x="12" y="8" width="16" height="6" rx="2" fill="#eab308" stroke="#a16207" stroke-width=".6"/>' +
-      '<ellipse cx="20" cy="30" rx="17" ry="17" fill="url(#tetDenG)"/>' +
+      '<ellipse cx="20" cy="30" rx="17" ry="17" fill="url(#tetDenG' + SFX + ')"/>' +
       '<ellipse cx="20" cy="30" rx="10.5" ry="17" fill="none" stroke="#fbbf24" stroke-width="1.1" opacity=".75"/>' +
       '<ellipse cx="20" cy="30" rx="3.5" ry="17" fill="none" stroke="#fbbf24" stroke-width="1" opacity=".65"/>' +
       '<path d="M5 24 h30 M5 36 h30" stroke="#fbbf24" stroke-width=".8" opacity=".5"/>' +
@@ -202,16 +206,16 @@
     return d;
   }
   function chauMai() {
-    var d = document.createElement('div'); d.id = 'tet-chau'; d.className = 'tet-goc';
+    moiBoMau(); var d = document.createElement('div'); d.id = 'tet-chau'; d.className = 'tet-goc';
     var cay = '<path d="M62 118 C60 92 52 72 30 50 M61 104 C70 80 90 66 112 54 M59 82 C61 60 67 40 63 20 M44 66 C36 60 30 62 22 58 M86 70 C98 62 108 64 122 60"' +
-      ' stroke="url(#tetGo)" stroke-width="3.6" fill="none" stroke-linecap="round"/>';
+      ' stroke="url(#tetGo' + SFX + ')" stroke-width="3.6" fill="none" stroke-linecap="round"/>';
     [[38,60],[100,62],[64,48],[76,34]].forEach(function (p, i) {
       cay += '<ellipse cx="' + p[0] + '" cy="' + p[1] + '" rx="5.5" ry="2.4" fill="#16a34a" transform="rotate(' + (i * 40 - 20) + ' ' + p[0] + ' ' + p[1] + ')"/>';
     });
     [[30,50,9],[42,62,7],[112,54,9],[96,64,7],[63,20,9],[65,40,7],[80,74,6],[22,58,7],[122,60,6],[50,32,6],[76,28,6],[88,46,5],[34,40,5],[104,42,5]]
       .forEach(function (p, i) { cay += hoa(p[0], p[1], p[2], i * 23); });
     [[46,24,4],[118,46,4],[26,46,4],[90,28,4]].forEach(function (p) { cay += nu(p[0], p[1], p[2]); });
-    var chau = '<path d="M28 118 L98 118 L90 152 L36 152 Z" fill="url(#tetChauG)"/><rect x="24" y="112" width="78" height="9" rx="3" fill="#3b82f6"/>' +
+    var chau = '<path d="M28 118 L98 118 L90 152 L36 152 Z" fill="url(#tetChauG' + SFX + ')"/><rect x="24" y="112" width="78" height="9" rx="3" fill="#3b82f6"/>' +
       '<path d="M38 128 q25 8 50 0" stroke="#fbbf24" stroke-width="1.6" fill="none"/>' +
       '<path d="M42 136 q21 6 42 0" stroke="#fbbf24" stroke-width="1" fill="none" opacity=".7"/>' +
       '<text x="63" y="148" font-size="9" text-anchor="middle" fill="#fde68a" font-weight="800" font-family="Arial,sans-serif" letter-spacing="1">2027</text>';
@@ -224,7 +228,7 @@
       '<path d="M158 112 l14 12 l14 -12" fill="#b91c1c" stroke="#fbbf24" stroke-width="1.2"/>' +
       '<circle cx="172" cy="133" r="8" fill="#fbbf24"/><text x="172" y="137" font-size="10" text-anchor="middle" fill="#b91c1c" font-weight="800" font-family="serif">福</text>' +
       '<text x="172" y="147" font-size="5.5" text-anchor="middle" fill="#fde68a" font-weight="700" font-family="Arial,sans-serif">HÁI LỘC</text></g></g>';
-    d.innerHTML = '<svg width="200" height="152" viewBox="0 0 200 152" aria-hidden="true">' + DEFS +
+    d.innerHTML = '<svg width="200" height="152" viewBox="0 0 200 152" aria-hidden="true">' + defs() +
       '<g class="cay tet-bam" data-bam="cay"><title>Bấm vào cây mai</title>' + cay + '</g>' + chau + banh + lixi + '</svg>';
     return d;
   }
@@ -287,7 +291,6 @@
       ruyBang.innerHTML = '🌼 Chúc Mừng Năm Mới – Xuân Đinh Mùi 2027 🧧<small>' + demNguoc() + '</small>';
       card.prepend(ruyBang);
     }
-    var hoaNho = '<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">' + DEFS + hoa(11, 11, 8, 0) + '</svg>';
     document.querySelectorAll('img[src*="logo"]').forEach(function (img) {
       var lon = (img.offsetWidth || parseInt(getComputedStyle(img).width) || 40) > 60;
       var boc = document.createElement('span'); boc.className = 'tet-boc-logo';
@@ -296,7 +299,7 @@
       img.parentNode.insertBefore(boc, img); boc.appendChild(img);
       var c = lon ? 30 : 18, h = document.createElement('span'); h.className = 'tet-hoalogo';
       h.style.top = lon ? '-8px' : '-6px'; h.style.right = lon ? '-8px' : '-6px';
-      h.innerHTML = hoaNho.replace('width="22" height="22"', 'width="' + c + '" height="' + c + '"');
+      moiBoMau(); h.innerHTML = '<svg width="' + c + '" height="' + c + '" viewBox="0 0 22 22" aria-hidden="true">' + defs() + hoa(11, 11, 8, 0) + '</svg>';
       boc.appendChild(h); logoDaBoc.push(boc);
     });
   }
@@ -308,7 +311,7 @@
   }
   // Mép phải của thanh menu bên trái đang hiện (0 nếu không có): chậu mai, dê con đứng ngoài vùng này để không che nút Đăng xuất
   function lePhai() {
-    var sb = document.getElementById('sidebar'); if (!sb || sb.offsetParent === null) return 0;
+    var sb = document.getElementById('sidebar'); if (!sb || getComputedStyle(sb).display === 'none') return 0;
     var r = sb.getBoundingClientRect();
     return r.width > 0 && r.right > 0 && r.left < innerWidth / 2 ? Math.round(r.right) : 0;
   }
