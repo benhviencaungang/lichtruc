@@ -590,16 +590,21 @@
                 const within = (d, n) => d !== null && d <= n;
                 return {
                     chuaCo: !S.hoso[u.MaNV],
-                    nangLuong: (k => k.soBac > 0 || k.vkTang > 0)(lenBacTuDong(hs)) || within(daysTo(chuKyNangBac(hs).keTiep), 60),
+                    nangLuong: trongThangToi(chuKyNangBac(hs).keTiep),
+                    quaHanLuong: (k => k.soBac > 0 || k.vkTang > 0)(lenBacTuDong(hs)),
                     cchn: within(daysTo(hs.CCHN_NgayHetHan), 90),
                     hopDong: within(daysTo(hs.NgayHetHanHD), 60),
                     chucVu: within(daysTo(hs.NgayHetHanCV), 90),
                     huu: within(dH, 180)
                 };
             }
+            // Nâng lương: báo trước 1 tháng – đang tháng 12 thì hiện người đến hạn trong tháng 1 năm sau
+            function thangToi() { const d = new Date(); const t = new Date(d.getFullYear(), d.getMonth() + 1, 1); return { y: t.getFullYear(), m: t.getMonth() + 1 }; }
+            function trongThangToi(v) { const n = nd(v); if (!n) return false; const { y, m } = thangToi(); return n.slice(0, 7) === `${y}-${String(m).padStart(2, '0')}`; }
+            const nhanThangToi = () => { const { y, m } = thangToi(); return `${String(m).padStart(2, '0')}/${y}`; };
             const QUICK = [
                 ['chuaCo', 'Chưa nhập hồ sơ', 'file-question', 'slate'],
-                ['nangLuong', 'Nâng lương ≤ 60 ngày / quá hạn', 'trending-up', 'emerald'],
+                ['nangLuong', 'Nâng lương tháng tới', 'trending-up', 'emerald'],
                 ['cchn', 'CCHN hết hạn ≤ 90 ngày', 'badge-alert', 'red'],
                 ['hopDong', 'Hết hạn HĐ ≤ 60 ngày', 'file-clock', 'orange'],
                 ['chucVu', 'Hết hạn bổ nhiệm ≤ 90 ngày', 'user-cog', 'purple'],
@@ -748,12 +753,13 @@
                 const box = $('hsnv-quick'); if (!box) return;
                 const base = filteredUsers(false);
                 box.innerHTML = QUICK.map(([k, label, icon, color]) => {
+                    if (k === 'nangLuong') label = `Nâng lương tháng ${nhanThangToi()}`;
                     const n = base.filter(u => nhacHan(u, S.hoso[u.MaNV] || {})[k]).length;
                     const on = S.quick === k;
                     return `<div role="button" tabindex="0" onclick="HSNV.setQuick('${k}')" class="cursor-pointer text-left bg-white p-3 rounded-xl border ${on ? 'border-' + color + '-500 ring-2 ring-' + color + '-200' : 'border-slate-200'} shadow-sm hover:bg-${color}-50 transition">
                 <div class="flex items-center text-xs text-slate-500"><i data-lucide="${icon}" class="w-4 h-4 mr-1 text-${color}-600"></i>${label}</div>
                 <div class="flex items-end justify-between mt-1"><div class="text-xl font-bold text-${color}-700">${n}</div>
-                <div class="flex gap-1">${n ? `<button type="button" title="Xuất Excel danh sách này" onclick="event.stopPropagation(); HSNV.xuatNhac('${k}')" class="text-[11px] px-2 py-0.5 rounded border border-${color}-300 text-${color}-700 bg-white hover:bg-${color}-100 flex items-center"><i data-lucide="file-spreadsheet" class="w-3 h-3 mr-1"></i>Excel</button>` : ''}${k === 'nangLuong' ? `<button type="button" title="Biểu mẫu theo dõi thời gian nâng bậc lương toàn viện (mẫu TCHC): TỔNG, ĐH, CĐ, TC, VK" onclick="event.stopPropagation(); HSNV.xuatBieuMauNangBac()" class="text-[11px] px-2 py-0.5 rounded border border-teal-300 text-teal-700 bg-white hover:bg-teal-100 flex items-center"><i data-lucide="table-2" class="w-3 h-3 mr-1"></i>Biểu mẫu</button>` : ''}</div></div></div>`;
+                <div class="flex gap-1">${n ? `<button type="button" title="Xuất Excel danh sách này" onclick="event.stopPropagation(); HSNV.xuatNhac('${k}')" class="text-[11px] px-2 py-0.5 rounded border border-${color}-300 text-${color}-700 bg-white hover:bg-${color}-100 flex items-center"><i data-lucide="file-spreadsheet" class="w-3 h-3 mr-1"></i>Excel</button>` : ''}${k === 'nangLuong' ? `<button type="button" title="Biểu mẫu theo dõi thời gian nâng bậc lương toàn viện (mẫu TCHC): TỔNG, ĐH, CĐ, TC, VK" onclick="event.stopPropagation(); HSNV.xuatBieuMauNangBac()" class="text-[11px] px-2 py-0.5 rounded border border-teal-300 text-teal-700 bg-white hover:bg-teal-100 flex items-center"><i data-lucide="table-2" class="w-3 h-3 mr-1"></i>Biểu mẫu</button>` : ''}</div></div>${k === 'nangLuong' ? (q => q ? `<div class="text-[11px] text-red-600 mt-1">+ ${q} người quá hạn chưa cập nhật (mở hồ sơ để tự lên bậc)</div>` : '')(base.filter(u => nhacHan(u, S.hoso[u.MaNV] || {}).quaHanLuong).length) : ''}</div>`;
                 }).join('');
             }
 
@@ -2234,7 +2240,7 @@
             const COT_NHAC = {
                 chuaCo: { tieuDe: 'DANH SÁCH NHÂN VIÊN CHƯA NHẬP HỒ SƠ', cot: () => ({}) },
                 nangLuong: {
-                    tieuDe: 'DANH SÁCH NÂNG LƯƠNG ĐẾN HẠN (≤ 60 NGÀY) VÀ QUÁ HẠN CHƯA CẬP NHẬT',
+                    get tieuDe() { return `DANH SÁCH ĐẾN HẠN NÂNG LƯƠNG THÁNG ${nhanThangToi()}`; },
                     cot: (u, hs) => {
                         const ck = chuKyNangBac(hs), k = lenBacTuDong(hs), loai = hs.LoaiVC || loaiTheoCDNN(hs.MaCDNN), arr = heSoTheoLoai(loai);
                         const bac = parseInt(hs.BacLuong, 10) || 0;
@@ -2243,7 +2249,7 @@
                         return {
                             'Bảng lương': loai || '', 'Bậc hiện tại (hồ sơ)': bac || '', 'Hệ số hiện tại': hs.HeSoLuong ? +hs.HeSoLuong : '',
                             'Ngày hưởng bậc (hồ sơ)': d2vn(nd(hs.NgayHuongBac)),
-                            'Ngày nâng bậc': d2vn(k.soBac || k.vkTang ? k.ngayMoi : ck.keTiep), 'Còn (ngày)': k.soBac || k.vkTang ? '' : conNgay(ck.keTiep),
+                            'Ngày nâng bậc': d2vn(ck.keTiep), 'Còn (ngày)': conNgay(ck.keTiep),
                             'Bậc mới': bacTiep, 'Hệ số mới': bacTiep ? +arr[bacTiep - 1] : '',
                             'Vượt khung': vk > 0 ? `${vk}% → ${k.vkTang ? k.vkMoi : vk + 1}%` : '',
                             'Ghi chú': k.vkTang ? `QUÁ HẠN – chưa cập nhật vượt khung (tăng ${k.vkTang}%)` : vk > 0 ? 'Vượt khung: mỗi năm +1%' : k.soBac ? `QUÁ HẠN – chưa cập nhật (lên ${k.soBac} bậc)` : (ck.bacCuoi ? 'Hết bậc – nâng 1 năm 1 lần (xét vượt khung)' : (nd(hs.NgayNangBacTiep) ? 'Nâng lương trước hạn' : ''))
@@ -2257,7 +2263,7 @@
             };
             async function xuatNhac(k) {
                 if (!isAdmin()) return showToast(NO_PERM, 'error');
-                const cfg = COT_NHAC[k], ten = (QUICK.find(q => q[0] === k) || [])[1] || k;
+                const cfg = COT_NHAC[k], ten = k === 'nangLuong' ? `Nâng lương tháng ${nhanThangToi()}` : (QUICK.find(q => q[0] === k) || [])[1] || k;
                 const list = filteredUsers(false).filter(u => nhacHan(u, S.hoso[u.MaNV] || {})[k]);
                 if (!list.length) return showToast(`"${ten}": không có ai.`, 'warning');
                 try { await ensureXLSX(); } catch (e) { return showToast(e.message, 'error'); }
