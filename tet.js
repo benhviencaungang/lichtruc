@@ -79,7 +79,7 @@
     '.tet-goc svg{overflow:visible}' +
     '.tet-bam{pointer-events:visiblePainted;cursor:pointer}' +
     '.tet-bam:hover{filter:brightness(1.08) drop-shadow(0 0 4px rgba(251,191,36,.8))}' +
-    '#tet-chau{left:6px;bottom:0}' +
+    '#tet-chau{left:6px;bottom:0;transition:left .3s}' +
     '#tet-chau .cay{transform-box:fill-box;transform-origin:50% 100%}' +
     '#tet-chau .cay.rung{animation:tetRung .7s ease-in-out}' +
     '@keyframes tetRung{0%,100%{transform:rotate(0)}20%{transform:rotate(-4deg)}40%{transform:rotate(3.5deg)}60%{transform:rotate(-2.5deg)}80%{transform:rotate(1.5deg)}}' +
@@ -306,6 +306,13 @@
     logoDaBoc.forEach(function (boc) { var img = boc.querySelector('img'); if (img) boc.parentNode.insertBefore(img, boc); boc.remove(); });
     logoDaBoc = [];
   }
+  // Mép phải của thanh menu bên trái đang hiện (0 nếu không có): chậu mai, dê con đứng ngoài vùng này để không che nút Đăng xuất
+  function lePhai() {
+    var sb = document.getElementById('sidebar'); if (!sb || sb.offsetParent === null) return 0;
+    var r = sb.getBoundingClientRect();
+    return r.width > 0 && r.right > 0 && r.left < innerWidth / 2 ? Math.round(r.right) : 0;
+  }
+  function datChau(ch) { if (ch) ch.style.left = (lePhai() + 6) + 'px'; }
   // đôi lồng đèn treo ngay dưới thanh tiêu đề (bên trái: sau menu; bên phải: sát mép)
   function datDen(d1, d2) {
     var hd = document.querySelector('header.shadow-sm') || document.querySelector('main header') || document.querySelector('header');
@@ -457,13 +464,19 @@
     if (!deChay || !de) return;
     var dt = deTruoc ? Math.min(50, t - deTruoc) : 16; deTruoc = t;
     deX += deHuong * dt * .085;
+    var le = lePhai();
     de.style.transform = 'translateX(' + deX + 'px)';
-    if (deX > innerWidth + 40 || deX < -220) { deChay = false; de.style.display = 'none'; return; }
+    de.style.clipPath = deX < le ? 'inset(0 0 0 ' + (le - deX) + 'px)' : '';   // khuất sau mép menu, không che nút Đăng xuất
+    if (deX > innerWidth + 40 || deX < le - 175) {
+      deChay = false; de.style.display = 'none';
+      if (deHuong < 0) setTimeout(chayDe, 3000);   // bị bấm quay về thì 3 giây sau dê lại chạy ra
+      return;
+    }
     deRaf = requestAnimationFrame(deBuoc);
   }
   function chayDe() {
     if (!de || tat || document.hidden || deChay) return;
-    deHuong = 1; deX = -190; deTruoc = 0; de.classList.remove('nguoc');
+    deHuong = 1; deX = lePhai() - 170; deTruoc = 0; de.classList.remove('nguoc');
     de.style.display = 'block'; deChay = true; deRaf = requestAnimationFrame(deBuoc);
   }
   function bamDe(e) {
@@ -515,9 +528,11 @@
     if (cacPhan.length) return;
     var hoaRoi = taoHoa(); de = deCon(); d1 = longDen('福'); d2 = longDen('祿'); d2.className += ' b';
     trangTri();
-    cacPhan = [hoaRoi, canhMai(), chauMai(), d1, d2, de];
+    var chau = chauMai();
+    cacPhan = [hoaRoi, canhMai(), chau, d1, d2, de];
     cacPhan.forEach(function (e) { document.body.appendChild(e); e.addEventListener('click', bam); });
-    datDen(d1, d2); henDen = setInterval(function () { datDen(d1, d2); }, 2000);
+    datDen(d1, d2); datChau(chau);
+    henDen = setInterval(function () { datDen(d1, d2); datChau(chau); }, 1000);
     henPhao = setInterval(kiemGiaoThua, 900);
     chayVe();
     if (itChuyenDong) return;
