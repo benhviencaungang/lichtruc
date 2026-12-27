@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.11.0',
+    VERSION: '3.11.1',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -759,6 +759,17 @@
     const t = (o.getAttribute('title') || o.textContent || '').trim(), d = docNgayGio(t);
     return d ? { el: o, t, d } : null;
   }
+  // Mọi trang cùng tên miền (trang ngoài cùng + các khung iframe) – "Ra viện lúc" và lưới phiếu có thể ở 2 khung khác nhau
+  function cacTrang(doc) {
+    let goc = doc; try { if (doc.defaultView.top.document) goc = doc.defaultView.top.document; } catch (e) { }
+    const out = [], di = (d, n) => {
+      if (!d || n > 6 || out.includes(d)) return; out.push(d);
+      d.querySelectorAll('iframe,frame').forEach(f => { try { di(f.contentDocument, n + 1); } catch (e) { } });
+    };
+    di(goc, 0); if (!out.includes(doc)) out.push(doc);
+    return out;
+  }
+  const timTrenMoiTrang = (doc, fn) => { for (const d of [doc, ...cacTrang(doc).filter(x => x !== doc)]) { try { const r = fn(d); if (r) return r; } catch (e) { } } return null; };
   function tenDangNhap(doc) {
     const lay = d => { try { return (d && d.getElementById('footer-content-fullname')?.textContent || '').trim(); } catch (e) { return ''; } };
     let t = lay(doc); if (t) return t;
@@ -801,8 +812,8 @@
     }
 
     const docPhieu = () => {
-      const rv = timNgayTheoNhan(doc, ['Ra viện lúc', 'Ra viện:']);
-      const lp = ngayTaoPhieuChon(doc) || timNgayTheoNhan(doc, ['Ngày lập phiếu', 'Ngày lập', 'Lập phiếu']);
+      const rv = timTrenMoiTrang(doc, d => timNgayTheoNhan(d, ['Ra viện lúc', 'Ra viện:']));
+      const lp = timTrenMoiTrang(doc, d => ngayTaoPhieuChon(d) || timNgayTheoNhan(d, ['Ngày lập phiếu', 'Ngày lập', 'Lập phiếu']));
       const ten = tenDangNhap(doc);
       return { rv, lp, ten, vet: [rv && rv.t, lp && lp.t, ten].join('|') };
     };
@@ -818,11 +829,13 @@
         if (khoa && laKhoaTamDung(khoa)) { kq = null; veBao(null); return; }
         const bay = new Date(), gio = bay.getHours() * 60 + bay.getMinutes();
         const homNay = ngayTrucCua(bay), homQua = addDays(homNay, -1);
-        const ngayPhieu = rv ? ngayTrucCua(rv.d) : '';
+        // Ngày trực của phiếu: theo giờ ra viện; chưa đọc được giờ ra viện thì theo ngày lập phiếu
+        const ngayPhieu = rv ? ngayTrucCua(rv.d) : lp ? ngayTrucCua(lp.d) : '';
         const thongTin = [];
         if (rv) thongTin.push(`Phiếu: ra viện lúc ${pad(rv.d.getHours())}:${pad(rv.d.getMinutes())} ${vn(ymd(rv.d))} → thuộc ngày trực ${vn(ngayPhieu)}` +
           (ngayPhieu === homNay ? ' (hôm nay).' : ngayPhieu === homQua ? ' (HÔM QUA).' : '.'));
-        if (lp) thongTin.push(`Ngày lập phiếu: ${pad(lp.d.getHours())}:${pad(lp.d.getMinutes())} ${vn(ymd(lp.d))}.`);
+        if (lp) thongTin.push(`Ngày lập phiếu: ${pad(lp.d.getHours())}:${pad(lp.d.getMinutes())} ${vn(ymd(lp.d))}` +
+          (!rv ? ` → thuộc ngày trực ${vn(ngayPhieu)}` + (ngayPhieu === homNay ? ' (hôm nay).' : ngayPhieu === homQua ? ' (HÔM QUA).' : '.') : '.'));
         if (!ten) { kq = { loi: true, tieuDe: 'ⓘ Chưa đọc được tên người đăng nhập', dong: thongTin }; veBao(kq); return; }
         const nv = await getNV();
         const ids = nv.filter(n => norm(n.HoTen) === norm(ten)).map(n => n.MaNV);
@@ -953,7 +966,7 @@
       const root = doc.documentElement;
       if (doc.getElementById('footer-content-fullname')) checkRaTruc(doc);
       if (doc.getElementById('cboLOAIBENHANID')) ganNhacLoaiBA(doc);
-      if (root && laTrangKyCap(doc) && doc.body) ganKyCap(doc);
+      if (root && doc.getElementById('btnKySo') && laTrangKyCap(doc) && doc.body) ganKyCap(doc);   // gắn ở khung có nút Ký số
       if (root && KEYS.some(k => doc.getElementById(FIELDS[k].sel)) && !root.hasAttribute('data-lt-guard')) {
         root.setAttribute('data-lt-guard', CFG.VERSION);
         attach(doc);
