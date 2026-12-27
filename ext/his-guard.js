@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.10.10',
+    VERSION: '3.11.0',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -720,6 +720,231 @@
     sel.addEventListener('blur', () => anNhacLoaiBA(doc, sel, 1500));
   }
   // =================================================================
+  // KIỂM TRA KHI KÝ CẤP (trang ...NTU01H104_KyCap) – người ký = người đăng nhập (#footer-content-fullname)
+  //  1) Được ký lúc này không?  Người TRỰC ký được tới 7h sáng hôm sau; người RA TRỰC (sau 7h) -> KHÔNG được ký;
+  //     người không trực (làm ngày) chỉ ký được 7h00–17h00. Không được ký -> báo ngay + chặn nút Ký số.
+  //  2) Phiếu thuộc ngày trực nào?  Theo "Ra viện lúc" (trước 7h tính ngày hôm trước). Khác ngày trực hôm nay
+  //     -> bấm Ký số thì hỏi lại "Phiếu của ngày ..., người trực ...: có muốn ký không?" (đợi vài giây mới cho ký).
+  //  Kèm ngày lập phiếu (cột NGAYTAO của dòng đang chọn) để người ký xem.
+  // =================================================================
+  const RE_NGAY_CHU = /(\d{1,2})\s*[:h]\s*(\d{2})\s*(?:phút\s*)?,?\s*ngày\s*(\d{1,2})\s*tháng\s*(\d{1,2})\s*năm\s*(\d{4})/i;
+  const RE_NGAY_SO = /(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/;
+  function docNgayGio(t) {
+    t = String(t || '');
+    let m = RE_NGAY_CHU.exec(t);
+    if (m) return new Date(+m[5], +m[4] - 1, +m[3], +m[1], +m[2]);
+    m = RE_NGAY_SO.exec(t);
+    if (m) return new Date(+m[3], +m[2] - 1, +m[1], m[4] ? +m[4] : 12, m[5] ? +m[5] : 0);
+    return null;
+  }
+  const ngayTrucCua = d => ymd(d.getHours() < CFG.GIO_GIAO_CA ? new Date(d.getTime() - 86400000) : d);
+  // Ô chứa nhãn (vd "Ra viện lúc") và ngày giờ sau nó: lấy phần tử nhỏ nhất có cả nhãn lẫn ngày
+  function timNgayTheoNhan(doc, cacNhan) {
+    const ung = [];
+    doc.querySelectorAll('td,th,label,span,div,p,li').forEach(el => {
+      if (el.closest('#lt-kycap')) return;
+      const t = (el.textContent || '').replace(/\s+/g, ' ');
+      if (t.length > 160 || !cacNhan.some(n => norm(t).includes(norm(n)))) return;
+      const d = docNgayGio(t); if (d) ung.push({ el, t, d });
+    });
+    ung.sort((a, b) => a.t.length - b.t.length);
+    return ung[0] || null;
+  }
+  // Ngày tạo của phiếu đang chọn trong lưới danh sách phiếu (cột NGAYTAO, vd <td aria-describedby="gridPhieu_NGAYTAO" class="markedRow">)
+  function ngayTaoPhieuChon(doc) {
+    const o = doc.querySelector('td.markedRow[aria-describedby$="_NGAYTAO"]') ||
+      doc.querySelector('tr[aria-selected="true"] td[aria-describedby$="_NGAYTAO"]') ||
+      doc.querySelector('tr.ui-state-highlight td[aria-describedby$="_NGAYTAO"]');
+    if (!o) return null;
+    const t = (o.getAttribute('title') || o.textContent || '').trim(), d = docNgayGio(t);
+    return d ? { el: o, t, d } : null;
+  }
+  function tenDangNhap(doc) {
+    const lay = d => { try { return (d && d.getElementById('footer-content-fullname')?.textContent || '').trim(); } catch (e) { return ''; } };
+    let t = lay(doc); if (t) return t;
+    try { t = lay(doc.defaultView.top.document); } catch (e) { }
+    return t;
+  }
+  const laTrangKyCap = doc => {
+    const co = u => /KyCap/i.test(String(u || ''));
+    try { if (co(doc.location.href) || co(doc.defaultView.top.location.href)) return true; } catch (e) { }
+    return false;
+  };
+
+  function ganKyCap(doc) {
+    if (doc.documentElement.hasAttribute('data-lt-kycap')) return;
+    doc.documentElement.setAttribute('data-lt-kycap', CFG.VERSION);
+    const view = doc.defaultView;
+    let kq = null, dauVet = '', dongY = '', daBao = '', vuaHuy = 0, choBao = false, bypass = false, dangKT = false;
+    console.log('[Lịch trực] Đã gắn kiểm tra Ký cấp');
+
+    function oBao() {
+      let b = doc.getElementById('lt-kycap');
+      if (!b) {
+        b = doc.createElement('div'); b.id = 'lt-kycap';
+        b.style.cssText = 'position:fixed;right:12px;bottom:46px;z-index:2147483640;max-width:460px;padding:10px 14px;border-radius:10px;' +
+          'font:13px/1.45 Arial,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.22);border:2px solid;cursor:default';
+        (doc.body || doc.documentElement).appendChild(b);
+      }
+      return b;
+    }
+    function veBao(r) {
+      const b = oBao();
+      if (!r) { b.style.display = 'none'; return; }
+      b.style.display = 'block';
+      const mau = r.ok ? ['#f0fdf4', '#16a34a', '#14532d'] : r.loi ? ['#f8fafc', '#94a3b8', '#334155'] : r.cam ? ['#fef2f2', '#dc2626', '#7f1d1d'] : ['#fff7ed', '#f97316', '#7c2d12'];
+      b.style.background = mau[0]; b.style.borderColor = mau[1]; b.style.color = mau[2];
+      b.innerHTML = '';
+      const tieuDe = doc.createElement('div'); tieuDe.style.cssText = 'font-weight:bold;font-size:14px;margin-bottom:4px';
+      tieuDe.textContent = r.tieuDe; b.appendChild(tieuDe);
+      r.dong.forEach(t => { const d = doc.createElement('div'); d.textContent = t; b.appendChild(d); });
+    }
+
+    const docPhieu = () => {
+      const rv = timNgayTheoNhan(doc, ['Ra viện lúc', 'Ra viện:']);
+      const lp = ngayTaoPhieuChon(doc) || timNgayTheoNhan(doc, ['Ngày lập phiếu', 'Ngày lập', 'Lập phiếu']);
+      const ten = tenDangNhap(doc);
+      return { rv, lp, ten, vet: [rv && rv.t, lp && lp.t, ten].join('|') };
+    };
+    let dangChay = null;
+    function kiemTra() { if (!dangChay) dangChay = kiemTra1().finally(() => { dangChay = null; }); return dangChay; }
+    async function kiemTra1() {
+      if (dangKT) return; dangKT = true;
+      try {
+        const { rv, lp, ten, vet } = docPhieu();
+        const phutNay = Math.floor(Date.now() / 60000);
+        if (vet + '|' + phutNay === dauVet) return; dauVet = vet + '|' + phutNay;   // giờ đổi thì kiểm tra lại (mốc 7h, 17h)
+        const khoa = deptHIS(doc);
+        if (khoa && laKhoaTamDung(khoa)) { kq = null; veBao(null); return; }
+        const bay = new Date(), gio = bay.getHours() * 60 + bay.getMinutes();
+        const homNay = ngayTrucCua(bay), homQua = addDays(homNay, -1);
+        const ngayPhieu = rv ? ngayTrucCua(rv.d) : '';
+        const thongTin = [];
+        if (rv) thongTin.push(`Phiếu: ra viện lúc ${pad(rv.d.getHours())}:${pad(rv.d.getMinutes())} ${vn(ymd(rv.d))} → thuộc ngày trực ${vn(ngayPhieu)}` +
+          (ngayPhieu === homNay ? ' (hôm nay).' : ngayPhieu === homQua ? ' (HÔM QUA).' : '.'));
+        if (lp) thongTin.push(`Ngày lập phiếu: ${pad(lp.d.getHours())}:${pad(lp.d.getMinutes())} ${vn(ymd(lp.d))}.`);
+        if (!ten) { kq = { loi: true, tieuDe: 'ⓘ Chưa đọc được tên người đăng nhập', dong: thongTin }; veBao(kq); return; }
+        const nv = await getNV();
+        const ids = nv.filter(n => norm(n.HoTen) === norm(ten)).map(n => n.MaNV);
+        if (!ids.length) { kq = { loi: true, tieuDe: `ⓘ Không tìm thấy "${ten}" trong phần mềm lịch trực`, dong: thongTin }; veBao(kq); return; }
+        const tu = [homQua, ngayPhieu].filter(Boolean).sort()[0];
+        const rows = await rpcAll('guard_lichtruc', { p_from: tu, p_to: addDays(homNay, 1), p_manv: ids });
+        const ca = rows.map(r => ({ ...r, NgayTruc: normalizeDate(r.NgayTruc) })).filter(isDutyShift);
+        const trucNgay = d => ca.some(r => r.NgayTruc === d);
+        const ldNgay = async d => { try { return [...new Set((await getShifts(CFG.MA_KHOA_BGD, d, addDays(d, 1))).filter(x => x.NgayTruc === d).map(x => x.HoTen))]; } catch (e) { return []; } };
+        const hc = `${CFG.GIO_GIAO_CA}h00–${CFG.GIO_HET_HANH_CHINH}h00`;
+        const quyTac = `Quy tắc ký: người trực ký được đến ${CFG.GIO_GIAO_CA}h sáng hôm sau; người không trực chỉ ký được ${hc} hằng ngày.`;
+        // 1) Người đang ký có được ký vào lúc này không?
+        if (trucNgay(homNay)) {
+          // đang trong ca trực (tới 7h sáng hôm sau) -> được ký
+        } else if (trucNgay(homQua)) {
+          const ld = await ldNgay(homNay);
+          kq = { cam: true, key: 'ratruc|' + ten + '|' + homNay, tieuDe: `⛔ ${ten} đã RA TRỰC – không được ký`,
+            dong: [`${ten} trực ngày ${vn(homQua)}, đã hết ca lúc ${CFG.GIO_GIAO_CA}h sáng ${vn(homNay)}.`,
+              ...(ld.length ? [`Lãnh đạo trực hôm nay: ${ld.join(', ')}.`] : []), ...thongTin, quyTac] };
+          veBao(kq); return baoNgay();
+        } else if (gio < CFG.GIO_GIAO_CA * 60 || gio > CFG.GIO_HET_HANH_CHINH * 60) {
+          kq = { cam: true, key: 'ngoaigio|' + ten + '|' + homNay + '|' + (gio > 720 ? 'toi' : 'sang'), tieuDe: `⛔ Ngoài ${hc} – ${ten} không được ký`,
+            dong: [`${ten} không trực hôm nay, bây giờ là ${pad(bay.getHours())}h${pad(bay.getMinutes())}.`, ...thongTin, quyTac] };
+          veBao(kq); return baoNgay();
+        }
+        const vaiTro = trucNgay(homNay) ? `đang trực ngày ${vn(homNay)}` : 'làm ngày hôm nay';
+        // 2) Phiếu thuộc ngày trực khác hôm nay -> hỏi lại khi bấm Ký số
+        if (ngayPhieu && ngayPhieu !== homNay) {
+          const ld = await ldNgay(ngayPhieu);
+          kq = { ok: false, key: 'phieu|' + vet, tieuDe: `⚠ Phiếu của ngày trực ${vn(ngayPhieu)} – kiểm tra trước khi ký`,
+            dong: [...thongTin, `Người trực ngày ${vn(ngayPhieu)}: ${ld.length ? ld.join(', ') : 'chưa có trong lịch'}${trucNgay(ngayPhieu) ? ' (có bạn)' : ''}.`,
+              `Bạn (${ten}, ${vaiTro}) có thể đang ký phiếu của ngày khác. Có chắc muốn ký không?`] };
+        } else {
+          kq = { ok: true, key: vet, tieuDe: `✔ ${ten} ${vaiTro} – ký bình thường`,
+            dong: [...thongTin, ...(trucNgay(homNay) ? [`Được ký đến ${CFG.GIO_GIAO_CA}h sáng ${vn(addDays(homNay, 1))}.`] : [`Được ký đến ${CFG.GIO_HET_HANH_CHINH}h00 hôm nay.`])] };
+        }
+        veBao(kq);
+      } catch (e) {
+        kq = { loi: true, tieuDe: 'ⓘ Không kiểm tra được lịch trực', dong: [e.message + ' – vẫn ký được.'] }; veBao(kq);
+      } finally { dangKT = false; }
+    }
+    // Không được ký (ra trực / ngoài giờ): báo ngay một lần, đợi bảng "HÔM NAY RA TRỰC" lúc đăng nhập đóng trước
+    async function baoNgay() {
+      if (!kq || !kq.cam || daBao === kq.key) return;
+      daBao = kq.key;
+      const coRaTruc = () => { try { return !!(doc.getElementById('lt-ratruc') || doc.defaultView.top.document.getElementById('lt-ratruc')); } catch (e) { return !!doc.getElementById('lt-ratruc'); } };
+      choBao = true;
+      try { while (coRaTruc()) await new Promise(r => setTimeout(r, 500)); } finally { choBao = false; }
+      await hoiTruocKhiKy(kq);
+    }
+
+    let moHop = false;
+    function hoiTruocKhiKy(r) {
+      moHop = true;
+      return new Promise(res => {
+        let target = doc;
+        try { if (doc.defaultView.top.document.body) target = doc.defaultView.top.document; } catch (e) { }
+        const host = target.createElement('div');
+        host.style.cssText = 'position:fixed;inset:0;z-index:2147483647;';
+        const root = host.attachShadow({ mode: 'open' });
+        root.innerHTML = `<style>
+          .ov{position:fixed;inset:0;background:rgba(15,23,42,.7);display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif}
+          .bx{background:#fff;border-radius:14px;width:640px;max-width:94vw;overflow:hidden;border:4px solid #dc2626;box-shadow:0 25px 70px rgba(0,0,0,.5)}
+          .hd{background:#dc2626;color:#fff;padding:16px 22px;font-size:22px;font-weight:bold;text-align:center}
+          .bd{padding:18px 24px;font-size:16px;line-height:1.6;color:#1e293b}.bd div{margin-bottom:6px}
+          .ft{display:flex;gap:10px;justify-content:center;padding:0 24px 22px}
+          button{border:0;border-radius:10px;padding:12px 22px;font-size:16px;font-weight:bold;cursor:pointer}
+          .huy{background:#e2e8f0;color:#0f172a}.ky{background:#dc2626;color:#fff}.ky:disabled{background:#94a3b8;cursor:not-allowed}
+        </style><div class="ov"><div class="bx"><div class="hd">⚠ XEM KỸ TRƯỚC KHI KÝ</div><div class="bd"></div>
+        <div class="ft"><button class="huy">Hủy, kiểm tra lại</button><button class="ky" disabled></button></div></div></div>`;
+        if (r.cam) {   // không được ký: chỉ có nút đóng
+          root.querySelector('.hd').textContent = '⛔ KHÔNG ĐƯỢC KÝ';
+          root.querySelector('.ky').remove();
+          root.querySelector('.huy').textContent = 'Đã hiểu, đóng';
+        }
+        const t0 = target.createElement('div'); t0.style.cssText = 'font-weight:bold;font-size:18px;margin-bottom:8px';
+        t0.textContent = r.tieuDe;
+        const bd = root.querySelector('.bd'); bd.appendChild(t0);
+        r.dong.forEach(t => { const d = target.createElement('div'); d.textContent = t; bd.appendChild(d); });
+        const ky = root.querySelector('.ky'); let left = CFG.GIAY_CHO_DONG;
+        const tick = () => { if (left > 0) { ky.textContent = `Đã xem kỹ, vẫn ký (${left})`; left--; setTimeout(tick, 1000); } else { ky.disabled = false; ky.textContent = 'Đã xem kỹ, vẫn ký'; } };
+        if (ky) tick();
+        const xong = v => { host.remove(); moHop = false; res(v); };
+        root.querySelector('.huy').onclick = () => xong(false);
+        if (ky) ky.onclick = () => xong(true);
+        target.body.appendChild(host);
+        root.querySelector('.huy').focus();
+      });
+    }
+
+    // Bấm nút Ký số (#btnKySo) hoặc nút khác có chữ "Ký" (không phải "Hủy ký") khi đang có cảnh báo -> hỏi trước
+    const laNutKy = el => {
+      const b = el && el.closest && el.closest('button,input[type=button],input[type=submit],a,[role=button]');
+      if (!b || b.closest('#lt-kycap')) return null;
+      if (b.id === 'btnKySo') return b;   // nút "Ký số" của trang Ký cấp
+      const t = norm(b.value || b.textContent || b.title || '');
+      return /(^|[^a-z])ky([^a-z]|$)/.test(t) && !/huy/.test(t) ? b : null;
+    };
+    const canHoi = () => kq && !kq.ok && !kq.loi && (kq.cam || dongY !== kq.key);
+    const bamLai = b => { bypass = true; try { b.click(); } finally { bypass = false; } };
+    view.addEventListener('click', e => {
+      if (bypass) return;
+      const b = laNutKy(e.target); if (!b) return;
+      if (moHop || choBao) { e.preventDefault(); e.stopImmediatePropagation(); return; }   // đang hiện / sắp hiện cảnh báo
+      // Phải quyết định ngay trong lúc bấm: kết quả cũ (phiếu khác) hoặc đang kiểm tra -> giữ lại rồi kiểm tra xong mới cho đi
+      const p = docPhieu(), cu = !!(dangChay || p.vet !== dauVet);
+      if (!cu && !canHoi()) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      (async () => {
+        const luc = Date.now();
+        if (cu) { await (dangChay || Promise.resolve()); await kiemTra(); }
+        if (vuaHuy > luc) return;   // vừa bấm "Hủy, kiểm tra lại" ở cảnh báo hiện ngay -> không ký
+        if (!canHoi()) return bamLai(b);
+        if (await hoiTruocKhiKy(kq) && !kq.cam) { dongY = kq.key; bamLai(b); }
+      })();
+    }, true);
+
+    const hen = setInterval(() => { if (!doc.defaultView) { clearInterval(hen); return; } kiemTra(); }, 1500);
+    kiemTra();
+  }
+
+  // =================================================================
   // Tìm form ở trang hiện tại và trong mọi khung iframe cùng tên miền
   // =================================================================
   function scan(doc, depth) {
@@ -728,6 +953,7 @@
       const root = doc.documentElement;
       if (doc.getElementById('footer-content-fullname')) checkRaTruc(doc);
       if (doc.getElementById('cboLOAIBENHANID')) ganNhacLoaiBA(doc);
+      if (root && laTrangKyCap(doc) && doc.body) ganKyCap(doc);
       if (root && KEYS.some(k => doc.getElementById(FIELDS[k].sel)) && !root.hasAttribute('data-lt-guard')) {
         root.setAttribute('data-lt-guard', CFG.VERSION);
         attach(doc);
