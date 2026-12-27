@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.10.9',
+    VERSION: '3.10.10',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -19,10 +19,12 @@
     GIAY_CHO_DONG: 5,            // Số giây phải đợi trước khi bấm được "Đã đọc và đóng"
     // Người có quy tắc riêng (ô Lãnh đạo viện / Lãnh đạo khoa / Thủ trưởng):
     //  - tại khoa của mình: chọn bình thường;
-    //  - khoa khác: KHÔNG chọn trong giờ hành chính; ngoài giờ hành chính chỉ chọn được vào ngày người đó TRỰC.
+    //  - khoa khác, thứ 2 – thứ 6: KHÔNG chọn trong giờ hành chính; ngoài giờ hành chính chỉ chọn được vào ngày người đó TRỰC;
+    //  - khoa khác, thứ 7, chủ nhật và ngày lễ trong NGAY_NGHI_LE: chọn và lưu bình thường.
     CHI_CHON_TAI_KHOA: [
       { ten: 'Lê Thị Hạnh Dung', khoa: ['nhi'], tenKhoa: 'Khoa Nhi' }
     ],
+    NGAY_NGHI_LE: [],   // ngày nghỉ lễ rơi vào thứ 2–6 được tính như cuối tuần, dạng 'YYYY-MM-DD', vd ['2027-02-05','2027-02-08']
     GIO_HANH_CHINH: [[7, 11], [13, 17]],   // 7h00–11h00 và 13h00–17h00 (tính cả phút cuối: 17h00 vẫn là giờ hành chính, từ 17h01 là ngoài giờ)
     // Khoa tạm chưa áp dụng kiểm tra lịch trực (vẫn đăng nhập, dùng HIS bình thường; chỉ hiện ghi chú nhỏ)
     KHOA_TAM_DUNG: ['san', 'gay me', 'gmhs'],   // so theo tên khoa: "Khoa Phụ Sản", "Khoa Phẫu thuật - Gây mê hồi sức"...
@@ -199,14 +201,21 @@
         }
         // 0) Khoa Sản, Gây mê: TẮT HOÀN TOÀN (không kiểm tra, không chặn, không bảng trực) – chỉ hiện ghi chú nhỏ
         if (laKhoaTamDung(khoaDN) || laKhoaTamDung(khoaForm)) return { status: 'info', key, text: 'ⓘ ' + CFG.GHI_CHU_TAM_DUNG };
-        // 1) Người có quy tắc riêng (vd: Lê Thị Hạnh Dung): khoa khác Khoa Nhi -> không chọn trong giờ hành chính,
-        //    ngoài giờ hành chính chỉ được chọn vào ngày đang trực
+        // 1) Người có quy tắc riêng (vd: Lê Thị Hạnh Dung): khoa khác Khoa Nhi -> thứ 7, chủ nhật, ngày lễ chọn bình thường;
+        //    thứ 2–6 không chọn trong giờ hành chính, ngoài giờ hành chính chỉ được chọn vào ngày đang trực
         const luat = name && CFG.CHI_CHON_TAI_KHOA.find(x => norm(x.ten) === norm(name));
         if (luat) {
           const cacKhoa = [khoaDN, khoaForm].filter(Boolean);
           const dungKhoa = cacKhoa.some(t => luat.khoa.some(tu => coTu(t, tu)));
           if (cacKhoa.length && !dungKhoa) {
             const tg = refTime(), phut = tg.getHours() * 60 + tg.getMinutes();
+            // Thứ 7, chủ nhật, ngày nghỉ lễ (theo ngày của giờ ra khoa, trống thì hôm nay): chọn bình thường
+            const thu = tg.getDay(), ngayTG = ymd(tg);
+            if (thu === 0 || thu === 6 || (CFG.NGAY_NGHI_LE || []).includes(ngayTG)) {
+              const tenNgay = (CFG.NGAY_NGHI_LE || []).includes(ngayTG) ? 'Ngày nghỉ lễ' : (thu === 0 ? 'Chủ nhật' : 'Thứ 7');
+              return { status: 'ok', key: sel.value + '|' + ngayTG + '|nghi',
+                text: `✔ ${tenNgay} ${vn(ngayTG)} – được chọn ${name}. Quy tắc: ngoài ${luat.tenKhoa}, thứ 7, chủ nhật và ngày lễ chọn bình thường.` };
+            }
             const hhmm = `${pad(tg.getHours())}h${pad(tg.getMinutes())}`;
             const trongHC = CFG.GIO_HANH_CHINH.some(([a, b]) => phut >= a * 60 && phut <= b * 60);
             const hcTxt = CFG.GIO_HANH_CHINH.map(([a, b]) => `${a}h00–${b}h00`).join(', ');
@@ -214,7 +223,7 @@
             const ids = nv.filter(n => norm(n.HoTen) === norm(name)).map(n => n.MaNV);
             const rows = ids.length ? await rpcAll('guard_lichtruc', { p_from: date, p_to: addDays(date, 1), p_manv: ids }) : [];
             const dangTruc = rows.map(r => ({ ...r, NgayTruc: normalizeDate(r.NgayTruc) })).filter(isDutyShift).some(r => r.NgayTruc === date);
-            const quyTac = `Quy tắc: ngoài ${luat.tenKhoa}, không chọn ${name} trong giờ hành chính (${hcTxt}); ngoài giờ hành chính chỉ chọn được vào ngày ${name} trực.`;
+            const quyTac = `Quy tắc: ngoài ${luat.tenKhoa}, thứ 2 – thứ 6 không chọn ${name} trong giờ hành chính (${hcTxt}); ngoài giờ hành chính chỉ chọn được vào ngày ${name} trực. Thứ 7, chủ nhật chọn bình thường.`;
             const k2 = sel.value + '|' + date + '|' + (trongHC ? 'hc' : 'ngoai') + '|' + (dangTruc ? 'truc' : 'khong');
             if (!trongHC && dangTruc) return { status: 'ok', key: k2,
               text: `✔ ${name} trực ngày ${vn(date)}, lúc ${hhmm} ngoài giờ hành chính – được chọn. ${quyTac}` };
