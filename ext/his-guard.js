@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.11.1',
+    VERSION: '3.11.2',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -721,8 +721,8 @@
   }
   // =================================================================
   // KIỂM TRA KHI KÝ CẤP (trang ...NTU01H104_KyCap) – người ký = người đăng nhập (#footer-content-fullname)
-  //  1) Được ký lúc này không?  Người TRỰC ký được tới 7h sáng hôm sau; người RA TRỰC (sau 7h) -> KHÔNG được ký;
-  //     người không trực (làm ngày) chỉ ký được 7h00–17h00. Không được ký -> báo ngay + chặn nút Ký số.
+  //  1) Ký lúc này có đúng quy tắc không?  Người TRỰC ký tới 7h sáng hôm sau; người không trực (làm ngày) ký 7h00–17h00.
+  //     RA TRỰC (sau 7h) hoặc ngoài giờ -> cảnh báo ĐỎ ngay khi vào trang và khi bấm Ký số, xác nhận xong vẫn ký được.
   //  2) Phiếu thuộc ngày trực nào?  Theo "Ra viện lúc" (trước 7h tính ngày hôm trước). Khác ngày trực hôm nay
   //     -> bấm Ký số thì hỏi lại "Phiếu của ngày ..., người trực ...: có muốn ký không?" (đợi vài giây mới cho ký).
   //  Kèm ngày lập phiếu (cột NGAYTAO của dòng đang chọn) để người ký xem.
@@ -846,18 +846,18 @@
         const trucNgay = d => ca.some(r => r.NgayTruc === d);
         const ldNgay = async d => { try { return [...new Set((await getShifts(CFG.MA_KHOA_BGD, d, addDays(d, 1))).filter(x => x.NgayTruc === d).map(x => x.HoTen))]; } catch (e) { return []; } };
         const hc = `${CFG.GIO_GIAO_CA}h00–${CFG.GIO_HET_HANH_CHINH}h00`;
-        const quyTac = `Quy tắc ký: người trực ký được đến ${CFG.GIO_GIAO_CA}h sáng hôm sau; người không trực chỉ ký được ${hc} hằng ngày.`;
+        const quyTac = `Quy tắc: người trực ký đến ${CFG.GIO_GIAO_CA}h sáng hôm sau; người không trực ký trong ${hc}. Ký ngoài quy tắc có thể bị BHXH xuất toán – chỉ ký khi chắc chắn.`;
         // 1) Người đang ký có được ký vào lúc này không?
         if (trucNgay(homNay)) {
           // đang trong ca trực (tới 7h sáng hôm sau) -> được ký
         } else if (trucNgay(homQua)) {
           const ld = await ldNgay(homNay);
-          kq = { cam: true, key: 'ratruc|' + ten + '|' + homNay, tieuDe: `⛔ ${ten} đã RA TRỰC – không được ký`,
+          kq = { cam: true, key: 'ratruc|' + ten + '|' + homNay, tieuDe: `⛔ ${ten} đã RA TRỰC – xem kỹ trước khi ký`,
             dong: [`${ten} trực ngày ${vn(homQua)}, đã hết ca lúc ${CFG.GIO_GIAO_CA}h sáng ${vn(homNay)}.`,
               ...(ld.length ? [`Lãnh đạo trực hôm nay: ${ld.join(', ')}.`] : []), ...thongTin, quyTac] };
           veBao(kq); return baoNgay();
         } else if (gio < CFG.GIO_GIAO_CA * 60 || gio > CFG.GIO_HET_HANH_CHINH * 60) {
-          kq = { cam: true, key: 'ngoaigio|' + ten + '|' + homNay + '|' + (gio > 720 ? 'toi' : 'sang'), tieuDe: `⛔ Ngoài ${hc} – ${ten} không được ký`,
+          kq = { cam: true, key: 'ngoaigio|' + ten + '|' + homNay + '|' + (gio > 720 ? 'toi' : 'sang'), tieuDe: `⛔ Ngoài ${hc} – ${ten} không trực hôm nay`,
             dong: [`${ten} không trực hôm nay, bây giờ là ${pad(bay.getHours())}h${pad(bay.getMinutes())}.`, ...thongTin, quyTac] };
           veBao(kq); return baoNgay();
         }
@@ -884,7 +884,7 @@
       const coRaTruc = () => { try { return !!(doc.getElementById('lt-ratruc') || doc.defaultView.top.document.getElementById('lt-ratruc')); } catch (e) { return !!doc.getElementById('lt-ratruc'); } };
       choBao = true;
       try { while (coRaTruc()) await new Promise(r => setTimeout(r, 500)); } finally { choBao = false; }
-      await hoiTruocKhiKy(kq);
+      if (await hoiTruocKhiKy(kq)) dongY = kq.key;
     }
 
     let moHop = false;
@@ -906,11 +906,7 @@
           .huy{background:#e2e8f0;color:#0f172a}.ky{background:#dc2626;color:#fff}.ky:disabled{background:#94a3b8;cursor:not-allowed}
         </style><div class="ov"><div class="bx"><div class="hd">⚠ XEM KỸ TRƯỚC KHI KÝ</div><div class="bd"></div>
         <div class="ft"><button class="huy">Hủy, kiểm tra lại</button><button class="ky" disabled></button></div></div></div>`;
-        if (r.cam) {   // không được ký: chỉ có nút đóng
-          root.querySelector('.hd').textContent = '⛔ KHÔNG ĐƯỢC KÝ';
-          root.querySelector('.ky').remove();
-          root.querySelector('.huy').textContent = 'Đã hiểu, đóng';
-        }
+        if (r.cam) root.querySelector('.hd').textContent = '⛔ CẢNH BÁO TRƯỚC KHI KÝ';   // ra trực / ngoài giờ: cảnh báo đỏ, vẫn ký được sau khi xác nhận
         const t0 = target.createElement('div'); t0.style.cssText = 'font-weight:bold;font-size:18px;margin-bottom:8px';
         t0.textContent = r.tieuDe;
         const bd = root.querySelector('.bd'); bd.appendChild(t0);
@@ -934,7 +930,7 @@
       const t = norm(b.value || b.textContent || b.title || '');
       return /(^|[^a-z])ky([^a-z]|$)/.test(t) && !/huy/.test(t) ? b : null;
     };
-    const canHoi = () => kq && !kq.ok && !kq.loi && (kq.cam || dongY !== kq.key);
+    const canHoi = () => kq && !kq.ok && !kq.loi && dongY !== kq.key;
     const bamLai = b => { bypass = true; try { b.click(); } finally { bypass = false; } };
     view.addEventListener('click', e => {
       if (bypass) return;
@@ -949,7 +945,7 @@
         if (cu) { await (dangChay || Promise.resolve()); await kiemTra(); }
         if (vuaHuy > luc) return;   // vừa bấm "Hủy, kiểm tra lại" ở cảnh báo hiện ngay -> không ký
         if (!canHoi()) return bamLai(b);
-        if (await hoiTruocKhiKy(kq) && !kq.cam) { dongY = kq.key; bamLai(b); }
+        if (await hoiTruocKhiKy(kq)) { dongY = kq.key; bamLai(b); }
       })();
     }, true);
 
