@@ -22,10 +22,11 @@ const CHI_SO = [
     { id: 'duongDayNong', ten: 'Đường dây nóng', stt: 13 }
 ];
 const DS_NGUOI_LAP = ['Trần Quốc Huy', 'Giang Hoàng Tỷ', 'Phạm Trần Đức Huy', 'Nguyễn Đăng Khoa'];
-const DS_LANH_DAO = ['Dương Trung Hiếu', 'Lê Thị Hạnh Dung', 'Trần Văn Bửu', 'Sơn Thị Chanh Trị'];
+const MA_BGD = ['BGD', 'BANGIAMDOC'];
 
 const $ = id => document.getElementById(id);
 let nguoiDung = null, laAdmin = false, dsKhoa = [];
+let nhanVien = [];   // nhân viên các khoa được phép + Ban Giám đốc (chỉ Admin): để chọn lãnh đạo
 let man = 'nhap', khoaNhap = '', nhap = null, dangXem = null, homNay = '', luotTai = 0;
 
 // ---------- Ngày ----------
@@ -87,8 +88,9 @@ async function khoiTao() {
     if (laAdmin) {
         $('nav-tong').classList.remove('hidden');
         DS_NGUOI_LAP.forEach(t => $('ds-nguoi-lap').append(new Option('', t)));
-        DS_LANH_DAO.forEach(t => $('ds-lanh-dao').append(new Option('', t)));
     }
+    await taiNhanVien();
+    if (laAdmin) napLanhDao($('t-ld'), [['Ban Giám đốc', MA_BGD]], '');
     $('x-khoa').selectedIndex = 0;
     homNay = ngayMay();
     ['x-tu', 'x-den', 't-ngay', 't-tu', 't-den'].forEach(id => { $(id).value = homNay; });
@@ -99,6 +101,33 @@ async function khoiTao() {
     $('man-chinh').classList.remove('hidden');
     chuyenMan(laAdmin ? 'tong' : 'nhap');
     setInterval(sangNgayMoi, 60000);
+}
+
+// ---------- Danh sách chọn lãnh đạo ----------
+async function taiNhanVien() {
+    const ma = [...dsKhoa, ...(laAdmin ? MA_BGD : [])];
+    const { data, error } = await _supabase.from('NhanVien').select('MaNV, HoTen, MaKhoa, NgayNghi').or(ma.map(k => `MaKhoa.ilike.%${k}%`).join(',')).limit(1000);
+    if (error) { alert('Không tải được danh sách nhân viên: ' + loiDeHieu(error)); return; }
+    const goiTen = t => t.trim().split(/\s+/).pop();
+    nhanVien = (data || []).filter(n => n.HoTen && !(n.NgayNghi && String(n.NgayNghi).slice(0, 10) <= ngayMay()))
+        .map(n => ({ ten: n.HoTen.trim(), khoa: String(n.MaKhoa || '').split(',').map(k => k.trim()) }))
+        .sort((a, b) => goiTen(a.ten).localeCompare(goiTen(b.ten), 'vi') || a.ten.localeCompare(b.ten, 'vi'));
+}
+
+// nhom: [[tên nhóm, [mã khoa...]]]; tên đang lưu mà không còn trong danh sách vẫn được giữ
+function napLanhDao(o, nhom, dangChon) {
+    o.replaceChildren(new Option('-- Chọn lãnh đạo --', ''));
+    nhom.forEach(([ten, ma]) => {
+        const g = document.createElement('optgroup'); g.label = ten;
+        [...new Set(nhanVien.filter(n => n.khoa.some(k => ma.includes(k))).map(n => n.ten))].forEach(t => g.append(new Option(t, t)));
+        if (g.children.length) o.append(g);
+    });
+    datLanhDao(o, dangChon);
+}
+function datLanhDao(o, ten) {
+    ten = ten || '';
+    if (![...o.options].some(x => x.value === ten)) o.add(new Option(ten, ten));
+    o.value = ten;
 }
 
 // Để trang mở qua đêm: chỉ tự sang ngày mới khi đang để ngày "hôm nay" cũ và CHƯA nhập gì
@@ -137,7 +166,10 @@ function khoaO(o, khoa) { o.readOnly = khoa; o.classList.toggle('input-readonly-
 function ghiPhieu(p, chiXem) {
     DONG.forEach(d => COT.forEach((_, c) => { const o = oBang(d.stt, c); o.value = so((p.SoLieu[d.stt] || [])[c]); khoaO(o, chiXem); }));
     CHI_SO.forEach(s => { const o = $('cs-' + s.id); o.value = so(p.ChiSo[s.id]); khoaO(o, chiXem || !!s.tuTinh); });
-    $('nguoi-lap').value = p.NguoiLap || ''; $('sdt').value = p.SoDienThoai || ''; $('lanh-dao').value = p.LanhDao || '';
+    $('nguoi-lap').value = p.NguoiLap || ''; $('sdt').value = p.SoDienThoai || '';
+    const k = man === 'nhap' ? khoaNhap : man === 'xem' && dangXem ? dangXem.khoa : '';
+    // Khoa: chọn trong nhân viên khoa. Admin KHTH: thêm Ban Giám đốc lên đầu
+    napLanhDao($('lanh-dao'), [...(laAdmin ? [['Ban Giám đốc', MA_BGD]] : []), ...(k ? [['Khoa ' + KHOA_BC[k], [k]]] : [])], p.LanhDao);
     if (man === 'nhap') $('ngay').value = p.NgayBaoCao;
     tinhTong(); capNhatChuKy();
 }
@@ -179,7 +211,7 @@ function chuyenMan(m) {
     $('so-bc').textContent = '';
     $('khung-ngay').classList.toggle('hidden', !nhapLieu);
     $('khung-sdt').classList.remove('hidden');
-    ['nguoi-lap', 'sdt', 'lanh-dao'].forEach(id => { $(id).readOnly = false; });
+    ['nguoi-lap', 'sdt'].forEach(id => { $(id).readOnly = false; }); $('lanh-dao').disabled = false;
     $('btn-gui').classList.toggle('hidden', !nhapLieu);
     $('btn-sua').classList.add('hidden'); $('btn-xoa').classList.add('hidden');
     const nhieuKhoa = nhapLieu && dsKhoa.length > 1;
@@ -215,7 +247,7 @@ async function taiBNCu() {
 
 async function guiBaoCao() {
     const p = docPhieu();
-    if (!p.NguoiLap || !p.LanhDao) return alert('Vui lòng điền đủ tên Người lập và Lãnh đạo trực!');
+    if (!p.NguoiLap || !p.LanhDao) return alert('Vui lòng nhập Người lập và chọn Lãnh đạo trực!');
     if (!p.SoDienThoai) return alert('Vui lòng nhập Số điện thoại liên hệ!');
     if (p.NgayBaoCao > homNay && !confirm(`Ngày báo cáo ${ngayVN(p.NgayBaoCao)} chưa tới. Vẫn gửi?`)) return;
     if (!confirm(`Gửi báo cáo khoa ${KHOA_BC[p.MaKhoa]} ngày ${ngayVN(p.NgayBaoCao)}?\nGửi xong chỉ Admin KHTH mới sửa được.`)) return;
@@ -273,7 +305,7 @@ async function taiPhieu(khoa, tu, den, tin) {
     const suaDuoc = mot && laAdmin;
     ghiPhieu(p, !suaDuoc);
     $('khung-sdt').classList.toggle('hidden', !mot);
-    ['nguoi-lap', 'sdt', 'lanh-dao'].forEach(id => { $(id).readOnly = mot && !laAdmin; });
+    ['nguoi-lap', 'sdt'].forEach(id => { $(id).readOnly = mot && !laAdmin; }); $('lanh-dao').disabled = mot && !laAdmin;
     $('btn-sua').classList.toggle('hidden', !suaDuoc); $('btn-xoa').classList.toggle('hidden', !suaDuoc);
     ghiTieuDe(khoa === TOAN_VIEN ? 'TOÀN VIỆN' : KHOA_BC[khoa], tu, den);
     return { data, thieu };
@@ -292,7 +324,7 @@ async function xemLai() {
 
 // ---------- TỔNG HỢP & XUẤT (Admin KHTH) ----------
 function doiNguoiKy() {
-    $('nguoi-lap').value = $('t-lap').value; $('lanh-dao').value = $('t-ld').value;
+    $('nguoi-lap').value = $('t-lap').value; datLanhDao($('lanh-dao'), $('t-ld').value);
     $('so-bc').textContent = $('t-so').value.trim() ? 'Số: ' + $('t-so').value.trim() : '';
     capNhatChuKy();
 }

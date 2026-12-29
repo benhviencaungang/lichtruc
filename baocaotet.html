@@ -293,7 +293,7 @@
                 <div class="flex flex-wrap gap-3">
                     <label class="block flex-1 min-w-[140px] text-[11px] font-bold text-slate-600">Số báo cáo <input type="text" id="t-so" oninput="doiNguoiKy()" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-white" placeholder="Để trống nếu không cần"></label>
                     <label class="block flex-1 min-w-[140px] text-[11px] font-bold text-slate-600">Người lập biểu <input type="text" id="t-lap" list="ds-nguoi-lap" oninput="doiNguoiKy()" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-white" placeholder="Chọn hoặc nhập họ tên"></label>
-                    <label class="block flex-1 min-w-[140px] text-[11px] font-bold text-slate-600">Lãnh đạo ký <input type="text" id="t-ld" list="ds-lanh-dao" oninput="doiNguoiKy()" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-white" placeholder="Chọn hoặc nhập họ tên"></label>
+                    <label class="block flex-1 min-w-[140px] text-[11px] font-bold text-slate-600">Lãnh đạo ký <select id="t-ld" onchange="doiNguoiKy()" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-white"></select></label>
                 </div>
             </div>
             <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
@@ -382,9 +382,9 @@
                     <label id="khung-sdt" class="text-[11px] font-bold text-slate-500">Số điện thoại
                         <input type="tel" id="sdt" class="mt-1 w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-white font-bold text-slate-800" placeholder="Nhập số điện thoại liên hệ..."></label>
                     <label class="text-[11px] font-bold text-slate-500">Lãnh đạo trực đơn vị
-                        <input type="text" id="lanh-dao" list="ds-lanh-dao" oninput="capNhatChuKy()" class="mt-1 w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-white font-bold text-slate-800" placeholder="Nhập họ tên lãnh đạo..."></label>
+                        <select id="lanh-dao" onchange="capNhatChuKy()" class="mt-1 w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-white font-bold text-slate-800"></select></label>
                 </div>
-                <datalist id="ds-nguoi-lap"></datalist><datalist id="ds-lanh-dao"></datalist>
+                <datalist id="ds-nguoi-lap"></datalist>
             </div>
 
             <div class="hidden print:grid grid-cols-2 gap-4 mt-6 text-center signature-section">
@@ -402,7 +402,7 @@
         </div>
     </main>
 
-    <script src="baocaotet.js?v=20261229-3"></script>
+    <script src="baocaotet.js?v=20261229-4"></script>
     <!-- TẾT 2027 (mẫu A): tự chạy 01/01 – 20/02/2027, ngoài thời gian đó không làm gì. Bỏ: xóa dòng này + file tet.js -->
     <script src="tet.js?v=20261229-1" defer></script>
 </body>
