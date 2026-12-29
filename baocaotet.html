@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
+    <meta name="apple-mobile-web-app-title" content="Lịch Trực">
+    <title>Báo cáo nhanh Tết - BVĐKKV Cầu Ngang</title>
+    <link rel="icon" type="image/x-icon" href="logo.ico">
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" integrity="sha384-OUW9euuUyxyHcAhTqbhI+Iyb8LMssXt/cpz0yXhs9UWG2/R/uaWdakx/4cfww7Vb" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+    <script src="supabase-config.js"></script>
+    <script src="auth-shared.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* --- CẤU HÌNH IN ẤN (ĐÃ CẬP NHẬT LỀ 7mm) --- */
+        @media print {
+            @page {
+                size: A4 landscape;
+                margin: 7mm !important;
+            }
+
+            .no-print,
+            nav,
+            button {
+                display: none !important;
+            }
+
+            main.hidden {
+                display: none !important;
+            }
+
+            main:not(.hidden) {
+                display: block !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            .show-on-print {
+                display: block !important;
+            }
+
+            span.show-on-print {
+                display: inline !important;
+            }
+
+            body {
+                background: white !important;
+                color: black !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                font-size: 7.5pt !important;
+                width: 100%;
+                height: 100%;
+            }
+
+            .container-main {
+                border: none !important;
+                box-shadow: none !important;
+                margin: 0 !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                padding: 0 !important;
+                overflow: visible !important;
+            }
+
+            .print-header-container {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                margin-bottom: 2mm !important;
+                width: 100% !important;
+            }
+
+            .print-header-left {
+                text-align: center !important;
+            }
+
+            .print-header-right {
+                text-align: center !important;
+            }
+
+            h1 {
+                font-size: 9pt !important;
+                margin: 0 !important;
+            }
+
+            h2 {
+                font-size: 13pt !important;
+                margin: 1mm 0 1mm 0 !important;
+                line-height: 1.1 !important;
+            }
+
+            p {
+                margin: 1px 0 !important;
+            }
+
+            table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+                margin-bottom: 2mm !important;
+            }
+
+            th,
+            td {
+                border: 1px solid #000 !important;
+                padding: 1px 2px !important;
+                font-size: 7pt !important;
+                line-height: 1.1 !important;
+            }
+
+            th:nth-child(1),
+            td:nth-child(1) {
+                width: 22px !important;
+            }
+
+            th:nth-child(2),
+            td:nth-child(2) {
+                width: 130px !important;
+            }
+
+            input,
+            .admin-editable {
+                border: none !important;
+                background: transparent !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                height: auto !important;
+                font-weight: bold !important;
+                font-size: 7.5pt !important;
+                text-align: center !important;
+                color: #000 !important;
+                -webkit-appearance: none;
+                appearance: none;
+            }
+
+            .print-grid-cols-2 {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                gap: 5mm !important;
+                margin-top: 1mm !important;
+            }
+
+            /* --- CẬP NHẬT CSS CHO CHỮ KÝ TO HƠN --- */
+            .signature-section {
+                margin-top: 5mm !important;
+                page-break-inside: avoid !important;
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                font-size: 11pt !important;
+                /* Tăng size chữ tiêu đề */
+            }
+
+            .signature-space {
+                height: 3.5cm !important;
+                display: block !important;
+            }
+
+            /* Tên người ký to và đậm hơn */
+            .signature-name {
+                font-size: 14pt !important;
+                font-weight: 900 !important;
+                text-transform: uppercase !important;
+                display: block !important;
+                width: 100% !important;
+            }
+
+            .bg-indigo-50,
+            .bg-indigo-100,
+            .bg-red-50,
+            .bg-slate-50,
+            .bg-slate-200 {
+                background-color: transparent !important;
+            }
+
+            input[readonly] {
+                font-weight: 900 !important;
+            }
+        }
+
+        /* --- STYLE MÀN HÌNH THƯỜNG --- */
+        .indent-item {
+            padding-left: 15px !important;
+            font-style: italic;
+            color: #4b5563;
+        }
+
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+        }
+
+        .input-focus:focus {
+            background-color: #eff6ff;
+            outline: 2px solid #3b82f6;
+            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
+        }
+
+        .admin-editable {
+            background-color: #fff !important;
+            border: 1px solid #bfdbfe !important;
+            color: #1e40af !important;
+            font-weight: 800 !important;
+        }
+
+        .input-readonly-custom {
+            background-color: #e2e8f0;
+            /* slate-200 */
+            color: #475569;
+            /* slate-600 */
+            cursor: not-allowed;
+        }
+
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body class="bg-slate-50 min-h-screen text-slate-900">
+    <nav class="no-print bg-indigo-900 text-white shadow-lg sticky top-0 z-[100]">
+        <div class="max-w-[1400px] mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-3">
+            <div class="flex items-center gap-3">
+                <a href="index.html" title="Về Lịch trực" class="bg-white/10 hover:bg-white/20 px-3 py-2 rounded-lg text-xs font-bold"><i class="fa-solid fa-arrow-left mr-1.5"></i> Lịch trực</a>
+                <div>
+                    <h1 class="text-sm font-extrabold uppercase tracking-tight">Báo cáo nhanh 24h</h1>
+                    <p id="ten-nguoi-dung" class="text-[11px] text-indigo-200 font-bold">...</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="chuyenMan('nhap')" id="nav-nhap" class="px-4 py-2 rounded-lg text-xs font-bold"><i class="fa-solid fa-pen-to-square mr-1.5"></i> LẬP BÁO CÁO</button>
+                <button onclick="chuyenMan('xem')" id="nav-xem" class="px-4 py-2 rounded-lg text-xs font-bold"><i class="fa-solid fa-database mr-1.5"></i> XEM LẠI DỮ LIỆU</button>
+            </div>
+        </div>
+    </nav>
+
+    <div id="thong-bao" class="no-print max-w-[900px] mx-auto mt-10 p-8 text-center text-slate-600 font-bold">Đang tải...</div>
+
+    <main id="man-chinh" class="hidden max-w-[1250px] mx-auto p-4 md:p-6 print:p-0 print:m-0">
+        <!-- Bộ lọc màn XEM LẠI -->
+        <div id="loc-xem" class="hidden no-print bg-white p-5 mb-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex flex-wrap items-end gap-4">
+                <label class="flex-1 min-w-[170px] text-[11px] font-bold text-slate-500">Khoa
+                    <select id="x-khoa" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-slate-50"></select></label>
+                <label class="flex-1 min-w-[150px] text-[11px] font-bold text-slate-500">Từ ngày
+                    <input type="date" id="x-tu" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-slate-50"></label>
+                <label class="flex-1 min-w-[150px] text-[11px] font-bold text-slate-500">Đến ngày
+                    <input type="date" id="x-den" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-slate-50"></label>
+                <button id="btn-xem" onclick="xemLai()" class="bg-indigo-600 text-white px-8 py-3 rounded-xl font-black text-xs hover:bg-indigo-800 uppercase"><i class="fa-solid fa-magnifying-glass mr-2"></i> Xem</button>
+            </div>
+            <div id="tien-do" class="mt-4 text-sm font-bold"></div>
+        </div>
+
+        <div id="phieu" class="bg-white shadow-2xl rounded-2xl border border-slate-200 overflow-hidden container-main">
+            <div class="p-6 border-b border-slate-100 bg-slate-50/50 print:p-0 print:border-none print:bg-white">
+                <div class="print-header-container flex flex-col md:flex-row justify-between items-start gap-4 mb-4 print:mb-1 print:gap-0">
+                    <div class="text-center md:text-left print-header-left w-full md:w-auto">
+                        <p class="font-bold text-[10px] uppercase text-slate-500 print:text-black">SỞ Y TẾ VĨNH LONG</p>
+                        <p class="font-extrabold text-[12px] border-b-2 border-slate-900 pb-0.5 uppercase inline-block print:text-[10pt] print:border-black">BVĐK KHU VỰC CẦU NGANG</p>
+                        <div class="mt-2 print:mt-1 font-bold text-[12px] uppercase print:text-black text-blue-800 flex justify-center md:justify-start print:justify-center items-center">
+                            <span class="mr-1">ĐƠN VỊ:</span>
+                            <span id="ten-khoa"></span>
+                            <select id="chon-khoa" onchange="doiKhoa(this.value)" class="hidden no-print bg-white border border-slate-200 rounded px-2 py-1 cursor-pointer"></select>
+                        </div>
+                    </div>
+                    <div class="text-center print-header-right w-full md:w-auto">
+                        <p class="font-extrabold text-[11px] uppercase tracking-wide text-nowrap print:text-[10pt]">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>
+                        <p class="font-bold border-b border-slate-800 pb-0.5 inline-block text-[10px] print:text-[9pt] print:border-black">Độc lập - Tự do - Hạnh phúc</p>
+                        <p class="italic pt-2 text-[10px] font-medium text-slate-600 print:text-black print:pt-1" id="dong-ngay"></p>
+                    </div>
+                </div>
+                <div class="text-center mt-4 print:mt-1">
+                    <h2 class="text-indigo-950 uppercase font-extrabold text-2xl print:text-lg tracking-tight print:text-black">BÁO CÁO NHANH TRỰC TUYẾN</h2>
+                    <p id="dong-ky" class="text-[11px] text-slate-700 font-bold italic mt-1 leading-relaxed whitespace-pre-line print:text-black print:text-[9pt]"></p>
+                    <div id="khung-ngay" class="flex flex-wrap justify-center items-center gap-4 mt-5 no-print">
+                        <label class="bg-white border border-blue-100 p-2 rounded-xl shadow-sm flex items-center gap-3">
+                            <span class="text-[11px] font-black text-slate-500 ml-2">Ngày báo cáo:</span>
+                            <input type="date" id="ngay" onchange="doiNgay()" class="border-none font-extrabold text-blue-700 text-sm bg-blue-50/50 rounded-lg px-3 py-1.5">
+                        </label>
+                        <div id="tin-bncu" class="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2 rounded-xl text-xs font-bold"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-4 overflow-x-auto print:px-0 print:py-0">
+                <table class="w-full text-center text-[10px] border-collapse border border-slate-300 shadow-sm print:text-[8px] print:shadow-none print:border-black">
+                    <thead class="bg-slate-100 font-bold text-slate-700 print:bg-white print:text-black">
+                        <tr>
+                            <th rowspan="2" class="w-8 border border-slate-300 print:border-black">TT</th>
+                            <th rowspan="2" class="min-w-[180px] border border-slate-300 print:border-black">CHỈ TIÊU KHÁM, CẤP CỨU</th>
+                            <th class="border border-slate-300 print:border-black bg-indigo-50 text-indigo-900 print:text-black">BN CŨ</th>
+                            <th colspan="2" class="border border-slate-300 print:border-black">KHÁM BỆNH</th>
+                            <th class="border border-slate-300 print:border-black">VÀO VIỆN</th>
+                            <th colspan="2" class="border border-slate-300 print:border-black">CHUYỂN TUYẾN</th>
+                            <th colspan="2" class="border border-slate-300 print:border-black">RA VIỆN</th>
+                            <th colspan="2" class="border border-slate-300 print:border-black text-red-700 bg-red-50 print:text-black">TỬ VONG</th>
+                            <th colspan="2" class="border border-slate-300 print:border-black text-indigo-900 bg-indigo-100 print:text-black">BN HIỆN CÓ</th>
+                        </tr>
+                        <tr id="hang-cot" class="text-[9px] bg-slate-50 print:bg-white"></tr>
+                    </thead>
+                    <tbody id="than-bang"></tbody>
+                    <tfoot id="chan-bang" class="font-black bg-indigo-50 text-indigo-900 print:bg-white print:text-black"></tfoot>
+                </table>
+            </div>
+
+            <div class="px-6 py-4 bg-slate-50/50 border-t border-slate-100 print:bg-white print:px-0 print:py-1 print:border-none">
+                <h3 class="font-extrabold text-xs uppercase mb-3 text-slate-800 print:text-[10px] print:text-black print:mb-1">II. CÁC CHỈ SỐ CHUYÊN MÔN KHÁC</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 print-grid-cols-2">
+                    <table class="w-full bg-white border-collapse border border-slate-300 self-start print:border-black"><tbody id="chi-so-trai"></tbody></table>
+                    <table class="w-full bg-white border-collapse border border-slate-300 self-start print:border-black"><tbody id="chi-so-phai"></tbody></table>
+                </div>
+                <div class="no-print grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
+                    <label class="text-[11px] font-bold text-slate-500">Người lập biểu
+                        <input type="text" id="nguoi-lap" list="ds-nguoi-lap" oninput="capNhatChuKy()" class="mt-1 w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-white font-bold text-slate-800" placeholder="Nhập họ tên..."></label>
+                    <label id="khung-sdt" class="text-[11px] font-bold text-slate-500">Số điện thoại
+                        <input type="tel" id="sdt" class="mt-1 w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-white font-bold text-slate-800" placeholder="Nhập số điện thoại liên hệ..."></label>
+                    <label class="text-[11px] font-bold text-slate-500">Lãnh đạo trực đơn vị
+                        <input type="text" id="lanh-dao" list="ds-lanh-dao" oninput="capNhatChuKy()" class="mt-1 w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-white font-bold text-slate-800" placeholder="Nhập họ tên lãnh đạo..."></label>
+                </div>
+                <datalist id="ds-nguoi-lap"></datalist><datalist id="ds-lanh-dao"></datalist>
+            </div>
+
+            <div class="hidden print:grid grid-cols-2 gap-4 mt-6 text-center signature-section">
+                <div><p class="font-bold uppercase">Người lập biểu</p><div class="signature-space"></div><p class="signature-name" id="in-nguoi-lap"></p></div>
+                <div><p class="font-bold uppercase" id="in-chuc-danh">Lãnh đạo trực đơn vị</p><div class="signature-space"></div><p class="signature-name" id="in-lanh-dao"></p></div>
+            </div>
+
+            <div class="p-4 bg-slate-100 flex flex-wrap justify-end gap-3 no-print border-t">
+                <button id="btn-xoa" onclick="xoaBaoCao()" class="hidden px-5 py-2.5 bg-white border-2 border-red-500 text-red-600 rounded-xl font-bold text-xs uppercase">Xóa báo cáo</button>
+                <button id="btn-sua" onclick="luuSua()" class="hidden px-5 py-2.5 bg-green-600 text-white rounded-xl font-bold text-xs uppercase hover:bg-green-700">Lưu sửa đổi</button>
+                <button id="btn-excel" onclick="xuatExcel()" class="px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-bold text-xs uppercase hover:bg-emerald-700"><i class="fa-solid fa-file-excel mr-1.5"></i> Xuất Excel</button>
+                <button onclick="window.print()" class="px-5 py-2.5 bg-slate-800 text-white rounded-xl font-bold text-xs uppercase hover:bg-black"><i class="fa-solid fa-print mr-1.5"></i> In / Lưu PDF</button>
+                <button id="btn-gui" onclick="guiBaoCao()" class="px-10 py-2.5 bg-blue-600 text-white rounded-xl font-extrabold text-xs uppercase hover:bg-blue-700 disabled:opacity-50">Gửi báo cáo <i class="fa-solid fa-paper-plane ml-1.5"></i></button>
+            </div>
+        </div>
+    </main>
+
+    <script src="baocaotet.js?v=20261229-1"></script>
+    <!-- TẾT 2027 (mẫu A): tự chạy 01/01 – 20/02/2027, ngoài thời gian đó không làm gì. Bỏ: xóa dòng này + file tet.js -->
+    <script src="tet.js?v=20261229-1" defer></script>
+</body>
+
+</html>
