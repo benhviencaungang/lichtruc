@@ -62,7 +62,7 @@
     'Be~ Lì xì cho dê đi 🧧'
   ];
   // Mã VietQR chuyển khoản (MB Bank – STK 8808008008088, nội dung "Li xi Tet Dinh Mui 2027"), vẽ sẵn thành SVG
-  var CK_NGAN_HANG = 'MB Bank', CK_STK = '8808008008088';
+  var CK_NGAN_HANG = 'MB Bank', CK_STK = '8808008008088';   // đổi số TK thì phải tạo lại mã QR bên dưới
   var QR_SVG = '<svg viewBox="0 0 45 45" width="150" height="150" shape-rendering="crispEdges" aria-label="Mã QR chuyển khoản">' +
     '<rect width=+n+ height=+n+ fill="#fff"/><path fill="#111" d="M2 2h7v1h-7zM13 2h2v1h-2zM18 2h1v1h-1zM22 2h3v1h-3zM26 2h1v1h-1zM28 2h1v1h-1zM31 2h1v1h-1zM36 2h7v1h-7zM2 3h1v1h-1zM8 3h1v1h-1zM10 3h2v1h-2zM14 3h3v1h-3zM18 3h2v1h-2zM22 3h1v1h-1zM27 3h2v1h-2zM32 3h1v1h-1zM34 3h1v1h-1zM36 3h1v1h-1zM42 3h1v1h-1zM2 4h1v1h-1zM4 4h3v1h-3zM8 4h1v1h-1zM10 4h2v1h-2zM13 4h1v1h-1zM15 4h3v1h-3zM19 4h6v1h-6zM26 4h2v1h-2zM30 4h1v1h-1zM34 4h1v1h-1zM36 4h1v1h-1zM38 4h3v1h-3zM42 4h1v1h-1zM2 5h1v1h-1zM4 5h3v1h-3zM8 5h1v1h-1zM10 5h2v1h-2zM16 5h3v1h-3zM22 5h1v1h-1zM24 5h3v1h-3zM29 5h2v1h-2zM32 5h1v1h-1zM34 5h1v1h-1zM36 5h1v1h-1zM38 5h3v1h-3zM42 5h1v1h-1zM2 6h1v1h-1zM4 6h3v1h-3zM8 6h1v1h-1zM11 6h1v1h-1zM13 6h2v1h-2zM18 6h5v1h-5zM24 6h1v1h-1zM26 6h1v1h-1zM29 6h1v1h-1zM33 6h1v1h-1zM36 6h1v1h-1zM38 6h3v1h-3zM42 6h1v1h-1zM2 7h1v1h-1zM8 7h1v1h-1zM14 7h2v1h-2zM20 7h2v1h-2zM23 7h2v1h-2zM26 7h1v1h-1zM31 7h4v1h-4zM36 7h1v1h-1zM42 7h1v1h-1zM2 8h7v1h-7zM10 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM20 8h1v1h-1zM22 8h1v1h-1zM24 8h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM30 8h1v1h-1zM32 8h1v1h-1zM34 8h1v1h-1zM36 8h7v1h-7zM10 9h2v1h-2zM17 9h1v1h-1zM19 9h2v1h-2zM22 9h1v1h-1zM25 9h2v1h-2zM32 9h1v1h-1zM2 10h1v1h-1zM8 10h1v1h-1zM10 10h1v1h-1zM13 10h1v1h-1zM16 10h1v1h-1zM18 10h2v1h-2zM22 10h2v1h-2zM25 10h1v1h-1zM29 10h1v1h-1zM32 10h5v1h-5zM39 10h3v1h-3zM3 11h2v1h-2zM6 11h2v1h-2zM9 11h2v1h-2zM12 11h2v1h-2zM17 11h1v1h-1zM19 11h4v1h-4zM24 11h1v1h-1zM28 11h1v1h-1zM30 11h3v1h-3zM37 11h2v1h-2zM40 11h2v1h-2zM4 12h6v1h-6zM11 12h1v1h-1zM13 12h1v1h-1zM15 12h1v1h-1zM18 12h1v1h-1zM29 12h1v1h-1zM31 12h2v1h-2zM35 12h1v1h-1zM38 12h1v1h-1zM41 12h1v1h-1zM2 13h1v1h-1zM4 13h1v1h-1zM6 13h2v1h-2zM10 13h1v1h-1zM13 13h2v1h-2zM16 13h5v1h-5zM23 13h2v1h-2zM26 13h3v1h-3zM31 13h2v1h-2zM35 13h2v1h-2zM2 14h1v1h-1zM5 14h1v1h-1zM8 14h3v1h-3zM12 14h1v1h-1zM15 14h2v1h-2zM20 14h1v1h-1zM23 14h1v1h-1zM26 14h3v1h-3zM31 14h1v1h-1zM33 14h8v1h-8zM42 14h1v1h-1zM2 15h2v1h-2zM9 15h1v1h-1zM11 15h2v1h-2zM14 15h1v1h-1zM16 15h3v1h-3zM27 15h2v1h-2zM32 15h1v1h-1zM34 15h1v1h-1zM38 15h1v1h-1zM41 15h1v1h-1zM3 16h2v1h-2zM6 16h5v1h-5zM14 16h3v1h-3zM18 16h2v1h-2zM22 16h2v1h-2zM25 16h2v1h-2zM29 16h2v1h-2zM33 16h1v1h-1zM39 16h1v1h-1zM41 16h1v1h-1zM6 17h1v1h-1zM9 17h1v1h-1zM11 17h2v1h-2zM14 17h1v1h-1zM17 17h2v1h-2zM20 17h1v1h-1zM22 17h1v1h-1zM24 17h2v1h-2zM28 17h1v1h-1zM30 17h1v1h-1zM32 17h2v1h-2zM36 17h1v1h-1zM38 17h1v1h-1zM42 17h1v1h-1zM2 18h2v1h-2zM5 18h1v1h-1zM8 18h1v1h-1zM15 18h1v1h-1zM19 18h2v1h-2zM22 18h1v1h-1zM25 18h3v1h-3zM29 18h1v1h-1zM31 18h3v1h-3zM36 18h2v1h-2zM39 18h1v1h-1zM2 19h1v1h-1zM13 19h1v1h-1zM16 19h1v1h-1zM18 19h1v1h-1zM21 19h1v1h-1zM23 19h3v1h-3zM29 19h7v1h-7zM38 19h3v1h-3zM2 20h2v1h-2zM7 20h2v1h-2zM11 20h3v1h-3zM15 20h1v1h-1zM17 20h1v1h-1zM19 20h4v1h-4zM25 20h1v1h-1zM27 20h3v1h-3zM33 20h3v1h-3zM37 20h1v1h-1zM39 20h1v1h-1zM42 20h1v1h-1zM3 21h3v1h-3zM10 21h3v1h-3zM14 21h1v1h-1zM17 21h2v1h-2zM21 21h1v1h-1zM23 21h1v1h-1zM28 21h1v1h-1zM31 21h2v1h-2zM34 21h1v1h-1zM39 21h1v1h-1zM42 21h1v1h-1zM2 22h1v1h-1zM4 22h2v1h-2zM8 22h1v1h-1zM10 22h6v1h-6zM18 22h1v1h-1zM20 22h1v1h-1zM23 22h2v1h-2zM30 22h1v1h-1zM34 22h2v1h-2zM37 22h1v1h-1zM40 22h1v1h-1zM3 23h2v1h-2zM6 23h1v1h-1zM10 23h2v1h-2zM13 23h3v1h-3zM19 23h1v1h-1zM22 23h3v1h-3zM30 23h1v1h-1zM32 23h1v1h-1zM35 23h1v1h-1zM38 23h3v1h-3zM42 23h1v1h-1zM3 24h2v1h-2zM6 24h3v1h-3zM10 24h1v1h-1zM13 24h1v1h-1zM17 24h3v1h-3zM21 24h3v1h-3zM26 24h1v1h-1zM30 24h1v1h-1zM32 24h1v1h-1zM34 24h3v1h-3zM38 24h4v1h-4zM6 25h2v1h-2zM9 25h3v1h-3zM13 25h1v1h-1zM17 25h1v1h-1zM20 25h2v1h-2zM23 25h1v1h-1zM25 25h2v1h-2zM29 25h1v1h-1zM31 25h3v1h-3zM35 25h1v1h-1zM37 25h2v1h-2zM41 25h1v1h-1zM2 26h1v1h-1zM4 26h1v1h-1zM8 26h3v1h-3zM16 26h1v1h-1zM19 26h2v1h-2zM24 26h2v1h-2zM27 26h3v1h-3zM32 26h1v1h-1zM35 26h2v1h-2zM42 26h1v1h-1zM2 27h1v1h-1zM5 27h1v1h-1zM11 27h1v1h-1zM13 27h1v1h-1zM16 27h3v1h-3zM21 27h1v1h-1zM23 27h2v1h-2zM26 27h1v1h-1zM28 27h1v1h-1zM30 27h1v1h-1zM32 27h3v1h-3zM36 27h3v1h-3zM41 27h2v1h-2zM2 28h3v1h-3zM6 28h1v1h-1zM8 28h1v1h-1zM11 28h1v1h-1zM14 28h1v1h-1zM18 28h1v1h-1zM21 28h4v1h-4zM26 28h2v1h-2zM29 28h1v1h-1zM32 28h2v1h-2zM36 28h1v1h-1zM38 28h4v1h-4zM4 29h1v1h-1zM9 29h3v1h-3zM13 29h1v1h-1zM15 29h1v1h-1zM18 29h1v1h-1zM22 29h1v1h-1zM24 29h1v1h-1zM26 29h2v1h-2zM30 29h5v1h-5zM38 29h1v1h-1zM40 29h1v1h-1zM42 29h1v1h-1zM4 30h1v1h-1zM6 30h3v1h-3zM10 30h2v1h-2zM13 30h1v1h-1zM16 30h1v1h-1zM20 30h1v1h-1zM23 30h1v1h-1zM25 30h1v1h-1zM27 30h1v1h-1zM31 30h4v1h-4zM36 30h1v1h-1zM38 30h1v1h-1zM40 30h2v1h-2zM2 31h1v1h-1zM4 31h1v1h-1zM6 31h2v1h-2zM9 31h1v1h-1zM11 31h2v1h-2zM14 31h3v1h-3zM20 31h1v1h-1zM22 31h1v1h-1zM24 31h1v1h-1zM26 31h1v1h-1zM28 31h1v1h-1zM30 31h1v1h-1zM32 31h1v1h-1zM37 31h3v1h-3zM2 32h3v1h-3zM6 32h1v1h-1zM8 32h4v1h-4zM13 32h1v1h-1zM16 32h1v1h-1zM18 32h1v1h-1zM20 32h1v1h-1zM22 32h1v1h-1zM24 32h2v1h-2zM27 32h2v1h-2zM30 32h4v1h-4zM35 32h1v1h-1zM37 32h4v1h-4zM2 33h1v1h-1zM4 33h4v1h-4zM9 33h1v1h-1zM11 33h4v1h-4zM16 33h2v1h-2zM21 33h2v1h-2zM26 33h1v1h-1zM29 33h2v1h-2zM32 33h1v1h-1zM37 33h3v1h-3zM41 33h1v1h-1zM2 34h1v1h-1zM5 34h1v1h-1zM8 34h1v1h-1zM10 34h3v1h-3zM14 34h1v1h-1zM17 34h1v1h-1zM19 34h4v1h-4zM28 34h1v1h-1zM34 34h5v1h-5zM40 34h3v1h-3zM10 35h1v1h-1zM13 35h1v1h-1zM15 35h3v1h-3zM19 35h1v1h-1zM21 35h2v1h-2zM25 35h1v1h-1zM27 35h3v1h-3zM32 35h3v1h-3zM38 35h1v1h-1zM42 35h1v1h-1zM2 36h7v1h-7zM12 36h1v1h-1zM14 36h2v1h-2zM17 36h1v1h-1zM19 36h1v1h-1zM23 36h1v1h-1zM27 36h3v1h-3zM32 36h1v1h-1zM34 36h1v1h-1zM36 36h1v1h-1zM38 36h2v1h-2zM41 36h1v1h-1zM2 37h1v1h-1zM8 37h1v1h-1zM11 37h1v1h-1zM18 37h3v1h-3zM24 37h1v1h-1zM27 37h1v1h-1zM30 37h1v1h-1zM33 37h2v1h-2zM38 37h1v1h-1zM41 37h1v1h-1zM2 38h1v1h-1zM4 38h3v1h-3zM8 38h1v1h-1zM12 38h2v1h-2zM15 38h1v1h-1zM18 38h2v1h-2zM21 38h4v1h-4zM27 38h1v1h-1zM29 38h11v1h-11zM41 38h1v1h-1zM2 39h1v1h-1zM4 39h3v1h-3zM8 39h1v1h-1zM11 39h2v1h-2zM17 39h1v1h-1zM19 39h2v1h-2zM24 39h2v1h-2zM29 39h2v1h-2zM38 39h1v1h-1zM2 40h1v1h-1zM4 40h3v1h-3zM8 40h1v1h-1zM12 40h6v1h-6zM20 40h1v1h-1zM22 40h1v1h-1zM24 40h1v1h-1zM27 40h3v1h-3zM32 40h1v1h-1zM38 40h2v1h-2zM41 40h1v1h-1zM2 41h1v1h-1zM8 41h1v1h-1zM12 41h1v1h-1zM14 41h4v1h-4zM22 41h1v1h-1zM24 41h1v1h-1zM26 41h3v1h-3zM31 41h2v1h-2zM35 41h1v1h-1zM38 41h1v1h-1zM40 41h3v1h-3zM2 42h7v1h-7zM10 42h5v1h-5zM17 42h2v1h-2zM20 42h1v1h-1zM23 42h1v1h-1zM27 42h1v1h-1zM29 42h1v1h-1zM32 42h1v1h-1zM37 42h5v1h-5z"/></svg>';
   var BANH_NOI = [
@@ -134,6 +134,17 @@
     '#tet-nut{position:fixed;right:212px;bottom:10px;z-index:9993;width:34px;height:34px;border-radius:50%;border:0;' +
     'background:rgba(185,28,28,.9);color:#fff;font-size:17px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25);line-height:34px;padding:0}' +
     '#tet-nut:hover{background:#991b1b}#tet-nut.tat{background:rgba(100,116,139,.85)}' +
+    '#tet-choi{position:fixed;right:16px;bottom:52px;z-index:9993;display:none;align-items:center;gap:6px;border:2px solid #fbbf24;border-radius:999px;' +
+    'padding:9px 16px 9px 12px;background:linear-gradient(180deg,#ef4444,#b91c1c);color:#fff;font:700 14px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;' +
+    'cursor:pointer;box-shadow:0 6px 16px rgba(127,29,29,.35);animation:tetNhip 2.4s ease-in-out infinite}' +
+    '#tet-choi:hover{filter:brightness(1.08)}#tet-choi b{font-size:18px;line-height:1}' +
+    '@keyframes tetNhip{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}' +
+    '#tet-gt{position:fixed;inset:0;z-index:9997;background:rgba(69,10,10,.55);display:flex;align-items:center;justify-content:center;padding:2vh 2vw}' +
+    '#tet-gt .khung{position:relative;width:min(1120px,100%);height:min(94vh,900px);background:#fff8ec;border-radius:16px;overflow:hidden;border:3px solid #fbbf24;box-shadow:0 20px 60px rgba(0,0,0,.45)}' +
+    '#tet-gt iframe{width:100%;height:100%;border:0;display:block}' +
+    '#tet-gt .dong{position:absolute;top:10px;right:10px;z-index:2;width:40px;height:40px;border-radius:50%;border:2px solid #fbbf24;background:#7f1d1d;color:#fff;font:700 20px/1 sans-serif;cursor:pointer}' +
+    '@media (max-width:640px){#tet-gt{padding:0}#tet-gt .khung{height:100%;border-radius:0;border:0}#tet-choi{bottom:60px;right:10px}}' +
+    '@media print{#tet-choi,#tet-gt{display:none!important}}' +
     '@media print{#tet-hoa,.tet-goc,.tet-den,#tet-de,#tet-nut,.tet-hoalogo,.tet-ruybang,.tet-bong,#tet-loc{display:none!important}}' +
     '@media (max-width:640px){#tet-chau svg{width:130px;height:99px}#tet-canh svg{width:150px;height:60px}.tet-den{display:none}' +
     '#tet-de svg{width:128px;height:89px}#tet-nut{right:108px}}';
@@ -556,7 +567,45 @@
     else chayVe();
   });
 
+  // ---------- Nội dung dùng chung với Góc giải trí (tet-data.json): lộc, số tài khoản ----------
+  try {
+    fetch('tet-data.json?v=' + Date.now()).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d) return;
+      if (Array.isArray(d.loc) && d.loc.length) LOC = d.loc;
+    }).catch(function () { });
+  } catch (e) { }
+
+  // ---------- Nút "Giải trí" góc phải dưới: chỉ hiện khi đã đăng nhập, mở giaitri.html với tên người dùng ----------
+  function tenNguoiDung() {
+    try { if (typeof currentUser !== 'undefined' && currentUser) return String(currentUser.HoTen || currentUser.TenDangNhap || currentUser.Email || '').trim(); } catch (e) { }
+    return '';
+  }
+  function moGiaiTri() {
+    if (document.getElementById('tet-gt')) return;
+    var gt = document.createElement('div'); gt.id = 'tet-gt';
+    gt.innerHTML = '<div class="khung" role="dialog" aria-label="Góc giải trí Tết"><button type="button" class="dong" title="Đóng (Esc)">✕</button>' +
+      '<iframe title="Góc giải trí Tết"></iframe></div>';
+    gt.querySelector('iframe').src = 'giaitri.html?ten=' + encodeURIComponent(tenNguoiDung());
+    var dong = function () { gt.remove(); document.removeEventListener('keydown', esc); window.removeEventListener('message', tin); };
+    var esc = function (e) { if (e.key === 'Escape') dong(); };
+    var tin = function (e) { if (e.origin === location.origin && e.data === 'dong-giaitri') dong(); };   // bấm Esc bên trong góc giải trí
+    window.addEventListener('message', tin);
+    gt.addEventListener('click', function (e) { if (e.target === gt || e.target.classList.contains('dong')) dong(); });
+    document.addEventListener('keydown', esc);
+    document.body.appendChild(gt);
+    gt.querySelector('.dong').focus();
+  }
+  function nutGiaiTri() {
+    var n = document.createElement('button'); n.id = 'tet-choi'; n.type = 'button';
+    n.innerHTML = '<b>🎲</b> Giải trí'; n.title = 'Góc giải trí Tết: hái lộc, lắc quẻ, xin chữ, đố vui, bầu cua…';
+    n.addEventListener('click', moGiaiTri);
+    document.body.appendChild(n);
+    var cap = function () { n.style.display = tenNguoiDung() ? 'flex' : 'none'; };
+    cap(); setInterval(cap, 2000);
+  }
+
   function khoiDong() {
+    nutGiaiTri();
     var nut = document.createElement('button');
     nut.id = 'tet-nut'; nut.type = 'button';
     var capNhatNut = function () {
