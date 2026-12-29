@@ -1167,8 +1167,10 @@
                 S.qt = qt.data || []; S.tep = tep.data || [];
                 const anh = S.tep.find(t => t.LoaiTep === 'Ảnh thẻ 3x4' && /^image\//.test(t.MimeType || ''));
                 if (anh) {
-                    const { data } = await _supabase.storage.from(BUCKET).createSignedUrl(anh.DuongDan, 3600);
-                    if (data && data.signedUrl && m === S.current) $('hsnv-avatar').innerHTML = `<img src="${esc(data.signedUrl)}" class="w-full h-full object-cover" alt="Ảnh thẻ">`;
+                    try {
+                        const u = await taiTepBlob(anh);
+                        if (m === S.current) $('hsnv-avatar').innerHTML = `<img src="${esc(u)}" class="w-full h-full object-cover" alt="Ảnh thẻ">`;
+                    } catch (e) { }
                 }
                 const p5 = document.querySelector('[data-pane="5"]'), p6 = document.querySelector('[data-pane="6"]');
                 if (p5 && !p5.classList.contains('hidden')) renderQT();
@@ -1408,13 +1410,28 @@
                 if (ok) showToast(`Đã tải lên ${ok} tệp vào "${loai}".`);
             }
 
+            // Mở / tải tệp hồ sơ: tải bằng phiên đăng nhập rồi mở dạng blob: chỉ máy và trình duyệt đang đăng nhập xem được,
+            // không có đường link nào gửi cho người khác mở được (không dùng link ký sẵn nữa).
+            async function taiTepBlob(t) {
+                const { data, error } = await _supabase.storage.from(BUCKET).download(t.DuongDan);
+                if (error || !data) throw new Error(error?.message || 'không tải được');
+                return URL.createObjectURL(new Blob([data], { type: t.MimeType || data.type || 'application/octet-stream' }));
+            }
             async function viewTep(id, download) {
                 const t = S.tep.find(x => +x.Id === +id); if (!t) return;
                 const canView = /pdf|image/.test(t.MimeType || '');
-                const opts = (download || !canView) ? { download: t.TenTep } : undefined;
-                const { data, error } = await _supabase.storage.from(BUCKET).createSignedUrl(t.DuongDan, 300, opts);
-                if (error || !data) return showToast('Không mở được tệp: ' + (error?.message || ''), 'error');
-                window.open(data.signedUrl, '_blank');
+                const xem = !download && canView;
+                // mở tab ngay lúc bấm (tránh trình duyệt chặn cửa sổ bật lên), nạp tệp xong mới hiện
+                const w = xem ? window.open('', '_blank') : null;
+                if (w) { try { w.document.title = t.TenTep; w.document.body.innerHTML = '<p style="font:16px sans-serif;padding:24px">Đang mở tệp…</p>'; } catch (e) { } }
+                let url;
+                try { url = await taiTepBlob(t); }
+                catch (e) { if (w) w.close(); return showToast('Không mở được tệp: ' + e.message, 'error'); }
+                if (w) w.location.href = url;
+                else if (xem) window.open(url, '_blank');
+                else { const a = document.createElement('a'); a.href = url; a.download = t.TenTep || 'tep'; document.body.appendChild(a); a.click(); a.remove(); }
+                setTimeout(() => URL.revokeObjectURL(url), 15 * 60 * 1000);
+                try { logActivity && logActivity(download ? 'Tải tệp hồ sơ' : 'Xem tệp hồ sơ', `${t.TenTep} (NV ${S.current})`); } catch (e) { }
             }
 
             function delTep(id) {
