@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
     <meta name="apple-mobile-web-app-title" content="CN Hospital">
-    <title>Báo cáo nhanh Tết - BVĐKKV Cầu Ngang</title>
+    <title>Báo cáo Lễ, Tết - BVĐKKV Cầu Ngang</title>
     <link rel="icon" type="image/x-icon" href="logo.ico">
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <script>
@@ -256,7 +256,7 @@
         <div class="max-w-[1250px] mx-auto px-4 pt-3 flex flex-wrap justify-between items-center gap-x-4 gap-y-2">
             <div class="flex items-center min-w-0">
                 <a href="index.html" title="Về trang chính" aria-label="Về trang chính" class="p-2 text-slate-500 hover:text-medical-600 hover:bg-slate-100 rounded-lg transition mr-2"><i data-lucide="home" class="w-5 h-5"></i></a>
-                <h1 class="font-bold text-lg text-slate-800 border-l pl-4 border-slate-300">Báo cáo nhanh Tết</h1>
+                <h1 class="font-bold text-lg text-slate-800 border-l pl-4 border-slate-300">Báo cáo Lễ, Tết</h1>
             </div>
             <span class="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium border border-slate-200 flex items-center"><i data-lucide="user" class="w-4 h-4 mr-2"></i><span id="ten-nguoi-dung">...</span></span>
         </div>
@@ -319,18 +319,47 @@
                 </div>
             </div>
             <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <h3 class="font-bold text-base text-slate-800 mb-3">Điền lên phần mềm báo cáo</h3>
+                <h3 class="font-bold text-base text-slate-800">Điền lên phần mềm của Sở Y tế</h3>
+                <p id="t-ky" class="text-sm font-medium text-slate-600 mb-4"></p>
+                <label class="block text-[11px] font-bold text-slate-600">Mục 3: Diễn biến đặc biệt khác (gom từ các khoa, sửa lại được, không ghi họ tên người bệnh)
+                    <textarea id="t-db" rows="2" maxlength="1000" oninput="doiNguoiKy()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-800 bg-white" placeholder="Không có"></textarea></label>
+                <div class="mt-4 pt-4 border-t border-slate-200 mb-4">
+                    <label class="block text-[11px] font-bold text-slate-600 max-w-xs">Mục 4: Đường dây nóng của cơ sở
+                        <input type="tel" id="k-dn" onchange="nhoKip()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-800 bg-white"></label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mt-3 items-end">
+                        <p class="text-sm font-bold text-slate-700 sm:col-span-2 lg:col-span-1 lg:pb-2">Lãnh đạo trực chuyên môn</p>
+                        <label class="text-[11px] font-bold text-slate-600">Họ và tên <select id="k-ld-ten" onchange="dienKip(1)" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-800 bg-white"></select></label>
+                        <label class="text-[11px] font-bold text-slate-600">Chức vụ <input type="text" id="k-ld-cv" onchange="nhoKip()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-800 bg-white"></label>
+                        <label class="text-[11px] font-bold text-slate-600">Điện thoại <input type="tel" id="k-ld-sdt" onchange="nhoKip()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-800 bg-white"></label>
+                        <label class="text-[11px] font-bold text-slate-600">Email <input type="email" id="k-ld-email" onchange="nhoKip()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-800 bg-white"></label>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mt-3 items-end">
+                        <p class="text-sm font-bold text-slate-700 sm:col-span-2 lg:col-span-1 lg:pb-2">Nhân viên trực báo cáo</p>
+                        <label class="text-[11px] font-bold text-slate-600">Họ và tên <input type="text" id="k-bc-ten" list="ds-nguoi-lap" onchange="dienKip(2)" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-800 bg-white"></label>
+                        <label class="text-[11px] font-bold text-slate-600">Chức vụ <input type="text" id="k-bc-cv" onchange="nhoKip()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-800 bg-white"></label>
+                        <label class="text-[11px] font-bold text-slate-600">Điện thoại <input type="tel" id="k-bc-sdt" onchange="nhoKip()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-800 bg-white"></label>
+                        <label class="text-[11px] font-bold text-slate-600">Email <input type="email" id="k-bc-email" onchange="nhoKip()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-800 bg-white"></label>
+                    </div>
+                    <p id="k-tin" class="mt-2 text-xs text-slate-600"></p>
+                </div>
                 <div class="flex flex-wrap items-center gap-3">
                     <button onclick="chayTong('copy', false)" class="bg-medical-600 hover:bg-medical-700 text-white px-5 py-3 rounded-lg font-bold text-sm"><i data-lucide="copy" class="w-4 h-4 mr-1.5 inline"></i> Copy số liệu 1 ngày</button>
-                    <a id="nut-dien" href="#" title="Kéo nút này lên thanh dấu trang" class="cursor-move bg-amber-100 border-2 border-dashed border-amber-500 text-amber-900 px-5 py-2.5 rounded-lg font-bold text-sm">Điền báo cáo Tết</a>
+                    <a id="nut-dien" href="#" title="Kéo nút này lên thanh dấu trang" class="cursor-move bg-amber-100 border-2 border-dashed border-amber-500 text-amber-900 px-5 py-2.5 rounded-lg font-bold text-sm">Điền báo cáo Lễ Tết</a>
                 </div>
                 <p id="tin-copy" class="mt-3 text-sm font-bold"></p>
                 <ol class="mt-2 text-xs text-slate-600 list-decimal pl-5 space-y-1">
-                    <li><b>Làm 1 lần:</b> nhấn Ctrl + Shift + B để hiện thanh dấu trang, rồi kéo nút vàng "Điền báo cáo Tết" lên đó.</li>
+                    <li><b>Làm 1 lần:</b> nhấn Ctrl + Shift + B để hiện thanh dấu trang, rồi kéo nút vàng "Điền báo cáo Lễ Tết" lên đó.</li>
                     <li><b>Mỗi ngày:</b> chọn ngày ở ô "Tổng hợp toàn viện 1 ngày", bấm "Copy số liệu 1 ngày".</li>
-                    <li>Mở phần mềm báo cáo đúng ngày, để phiếu ở chế độ nhập, rồi bấm "Điền báo cáo Tết" trên thanh dấu trang.</li>
-                    <li>Kiểm tra lại các ô viền xanh rồi tự bấm lưu / gửi.</li>
+                    <li>Mở phần mềm của Sở, chọn đúng ngày ghi ở trên, rồi bấm "Điền báo cáo Lễ Tết" trên thanh dấu trang.</li>
+                    <li>Kiểm tra lại các ô viền xanh rồi tự bấm "Lưu kíp trực", "Lưu số liệu", "Gửi báo cáo".</li>
                 </ol>
+            </div>
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-wrap justify-between items-center gap-3">
+                <div>
+                    <h3 class="font-bold text-base text-slate-800">Menu "Báo cáo Lễ, Tết" của nhân viên</h3>
+                    <p id="mn-tin" class="text-sm font-medium text-slate-600"></p>
+                </div>
+                <button id="btn-menu" onclick="doiMenu()" class="hidden px-4 py-2 bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg text-sm font-bold"></button>
             </div>
         </div>
 
@@ -420,6 +449,11 @@
                     <table class="w-full bg-white border-collapse border border-slate-300 self-start print:border-black"><tbody id="chi-so-trai"></tbody></table>
                     <table class="w-full bg-white border-collapse border border-slate-300 self-start print:border-black"><tbody id="chi-so-phai"></tbody></table>
                 </div>
+                <div id="khung-db" class="mt-4 print:mt-1">
+                    <h3 class="font-extrabold text-xs uppercase mb-2 text-slate-800 print:text-[10px] print:text-black print:mb-1">III. DIỄN BIẾN ĐẶC BIỆT KHÁC</h3>
+                    <textarea id="dien-bien" rows="2" maxlength="300" oninput="capNhatChuKy()" aria-label="Diễn biến đặc biệt khác" class="no-print w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-800 bg-white" placeholder="Nhập nếu có, không ghi họ tên người bệnh"></textarea>
+                    <p id="in-dien-bien" class="hidden print:block whitespace-pre-line"></p>
+                </div>
                 <div id="khung-ten" class="no-print grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
                     <label class="text-[11px] font-bold text-slate-500">Người lập biểu
                         <input type="text" id="nguoi-lap" list="ds-nguoi-lap" oninput="capNhatChuKy()" class="mt-1 w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-white font-bold text-slate-800" placeholder="Nhập họ tên..."></label>
@@ -446,7 +480,7 @@
         </div>
     </main>
 
-    <script src="baocaotet.js?v=20261229-6"></script>
+    <script src="baocaotet.js?v=20261229-7"></script>
     <!-- TẾT 2027 (mẫu A): tự chạy 01/01 – 20/02/2027, ngoài thời gian đó không làm gì. Bỏ: xóa dòng này + file tet.js -->
     <script src="tet.js?v=20261229-1" defer></script>
 </body>

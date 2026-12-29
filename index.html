@@ -2215,7 +2215,7 @@
         }
 
         async function enterApp() {
-            // Đến từ trang Báo cáo nhanh Tết khi chưa đăng nhập -> đăng nhập xong quay lại đó
+            // Đến từ trang Báo cáo Lễ, Tết khi chưa đăng nhập -> đăng nhập xong quay lại đó
             try {
                 if (!currentUser.must_change && sessionStorage.getItem('veTrang') === 'baocaotet.html') {
                     sessionStorage.removeItem('veTrang');
@@ -3088,6 +3088,29 @@
             renderXemLichKhoaTable();
         }
 
+        // Menu Báo cáo Lễ, Tết: Admin KHTH bật / tắt trong trang baocaotet.html (bảng BaoCaoTet_CauHinh).
+        // Đang ẩn: nhân viên không thấy menu, Admin KHTH vẫn thấy để mở lại
+        let _daTaiMenuLeTet = false;
+        async function apDungMenuLeTet() {
+            const ve = () => {
+                let an = false; try { an = localStorage.getItem('anMenuLeTet') === '1'; } catch (e) { }
+                const laAdmin = currentUser && currentUser.Role === 'Admin_KHTH';
+                document.querySelectorAll('.menu-le-tet').forEach(li => {
+                    li.classList.toggle('hidden', an && !laAdmin);
+                    li.querySelector('.ten-menu').textContent = 'Báo cáo Lễ, Tết' + (an ? ' (đang ẩn)' : '');
+                });
+            };
+            ve();
+            if (_daTaiMenuLeTet) return;
+            _daTaiMenuLeTet = true;
+            try {
+                const { data, error } = await _supabase.from('BaoCaoTet_CauHinh').select('GiaTri').eq('Khoa', 'AnMenu');
+                if (error) return;
+                localStorage.setItem('anMenuLeTet', data.length && data[0].GiaTri === '1' ? '1' : '0');
+                ve();
+            } catch (e) { }
+        }
+
         function buildMenu() {
             const menuHtml = [];
             if (currentUser.Role === 'Admin_KHTH') {
@@ -3108,7 +3131,7 @@
                     <li><button onclick="window.location.href='congtruc.html'" class="w-full flex items-center p-2 rounded-lg text-emerald-700 hover:bg-emerald-50 transition font-medium"><i data-lucide="file-spreadsheet" class="w-4 h-4 mr-3"></i> Phiếu bồi dưỡng trực</button></li>
                     <li><button onclick="window.location.href='chamcong.html'" class="w-full flex items-center p-2 rounded-lg text-emerald-700 hover:bg-emerald-50 transition font-medium"><i data-lucide="calendar-days" class="w-4 h-4 mr-3"></i> Bảng chấm công</button></li>
                     <li><button onclick="window.location.href='chinhsua.html'" class="w-full flex items-center p-2 rounded-lg text-emerald-700 hover:bg-emerald-50 transition font-medium"><i data-lucide="file-pen" class="w-4 h-4 mr-3"></i> Phiếu hỗ trợ chỉnh sửa</button></li>
-                    <li><button onclick="window.location.href='baocaotet.html'" class="w-full flex items-center p-2 rounded-lg text-emerald-700 hover:bg-emerald-50 transition font-medium"><i data-lucide="clipboard-list" class="w-4 h-4 mr-3"></i> Báo cáo nhanh Tết</button></li>
+                    <li class="menu-le-tet"><button onclick="window.location.href='baocaotet.html'" class="w-full flex items-center p-2 rounded-lg text-emerald-700 hover:bg-emerald-50 transition font-medium"><i data-lucide="clipboard-list" class="w-4 h-4 mr-3"></i> <span class="ten-menu">Báo cáo Lễ, Tết</span></button></li>
 
                     <li class="mt-4"><div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-2 ml-2">Cấu hình Hệ thống</div></li>
                     <li><button onclick="switchView('view-admin-thongbao')" class="w-full flex items-center p-2 rounded-lg text-slate-700 hover:bg-medical-50 transition"><i data-lucide="bell-ring" class="w-4 h-4 mr-3"></i> Quản lý Thông báo</button></li>
@@ -3123,7 +3146,7 @@
                     <li><button onclick="switchView('view-user-master-schedule')" class="w-full flex items-center p-2 rounded-lg text-slate-700 hover:bg-medical-50 transition"><i data-lucide="globe" class="w-4 h-4 mr-3"></i> Lịch Toàn Viện</button></li>
                     <li><button onclick="switchView('view-contacts')" class="w-full flex items-center p-2 rounded-lg text-slate-700 hover:bg-medical-50 transition"><i data-lucide="contact" class="w-4 h-4 mr-3"></i> Danh bạ Liên hệ</button></li>
                     <li><button onclick="window.location.href='chinhsua.html'" class="w-full flex items-center p-2 rounded-lg text-emerald-700 hover:bg-emerald-50 transition font-medium"><i data-lucide="file-pen" class="w-4 h-4 mr-3"></i> Phiếu hỗ trợ chỉnh sửa</button></li>
-                    <li><button onclick="window.location.href='baocaotet.html'" class="w-full flex items-center p-2 rounded-lg text-emerald-700 hover:bg-emerald-50 transition font-medium"><i data-lucide="clipboard-list" class="w-4 h-4 mr-3"></i> Báo cáo nhanh Tết</button></li>
+                    <li class="menu-le-tet"><button onclick="window.location.href='baocaotet.html'" class="w-full flex items-center p-2 rounded-lg text-emerald-700 hover:bg-emerald-50 transition font-medium"><i data-lucide="clipboard-list" class="w-4 h-4 mr-3"></i> <span class="ten-menu">Báo cáo Lễ, Tết</span></button></li>
                  `);
 
                 if (currentUser.Role === 'Admin_Khoa') {
@@ -3155,6 +3178,7 @@
                 `);
             }
             document.getElementById('menu-items').innerHTML = menuHtml.join('');
+            apDungMenuLeTet();
             lucide.createIcons();
         }
 
