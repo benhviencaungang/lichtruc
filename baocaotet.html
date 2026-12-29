@@ -252,6 +252,7 @@
                 </div>
             </div>
             <div class="flex items-center gap-2">
+                <button onclick="chuyenMan('tong')" id="nav-tong" class="hidden px-4 py-2 rounded-lg text-xs font-bold"><i class="fa-solid fa-chart-column mr-1.5"></i> TỔNG HỢP &amp; XUẤT</button>
                 <button onclick="chuyenMan('nhap')" id="nav-nhap" class="px-4 py-2 rounded-lg text-xs font-bold"><i class="fa-solid fa-pen-to-square mr-1.5"></i> LẬP BÁO CÁO</button>
                 <button onclick="chuyenMan('xem')" id="nav-xem" class="px-4 py-2 rounded-lg text-xs font-bold"><i class="fa-solid fa-database mr-1.5"></i> XEM LẠI DỮ LIỆU</button>
             </div>
@@ -261,6 +262,47 @@
     <div id="thong-bao" class="no-print max-w-[900px] mx-auto mt-10 p-8 text-center text-slate-600 font-bold">Đang tải...</div>
 
     <main id="man-chinh" class="hidden max-w-[1250px] mx-auto p-4 md:p-6 print:p-0 print:m-0">
+        <!-- Màn TỔNG HỢP & XUẤT: chỉ Admin KHTH -->
+        <div id="loc-tong" class="hidden no-print mb-5 space-y-4">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <h3 class="font-black text-sm text-slate-800 mb-3">Tổng hợp toàn viện 1 ngày</h3>
+                    <label class="block flex-1 min-w-[140px] text-[11px] font-bold text-slate-600">Ngày báo cáo
+                        <input type="date" id="t-ngay" onchange="chayTong('xem', false)" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-white"></label>
+                    <div class="flex flex-wrap gap-2 mt-3">
+                        <button onclick="chayTong('xem', false)" class="flex-1 bg-indigo-600 hover:bg-indigo-800 text-white px-3 py-3 rounded-xl font-black text-xs uppercase"><i class="fa-solid fa-calculator mr-1.5"></i> Tính tổng</button>
+                        <button onclick="chayTong('excel', false)" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-3 rounded-xl font-black text-xs uppercase"><i class="fa-solid fa-file-excel mr-1.5"></i> Xuất Excel</button>
+                        <button onclick="chayTong('pdf', false)" class="flex-1 bg-red-600 hover:bg-red-700 text-white px-3 py-3 rounded-xl font-black text-xs uppercase"><i class="fa-solid fa-file-pdf mr-1.5"></i> In / PDF</button>
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <h3 class="font-black text-sm text-slate-800 mb-3">Tổng hợp toàn viện nhiều ngày</h3>
+                    <div class="flex flex-wrap gap-3">
+                        <label class="block flex-1 min-w-[140px] text-[11px] font-bold text-slate-600">Từ ngày <input type="date" id="t-tu" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-white"></label>
+                        <label class="block flex-1 min-w-[140px] text-[11px] font-bold text-slate-600">Đến ngày <input type="date" id="t-den" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-white"></label>
+                    </div>
+                    <div class="flex flex-wrap gap-2 mt-3">
+                        <button onclick="chayTong('xem', true)" class="flex-1 bg-indigo-600 hover:bg-indigo-800 text-white px-3 py-3 rounded-xl font-black text-xs uppercase"><i class="fa-solid fa-calculator mr-1.5"></i> Tính tổng</button>
+                        <button onclick="chayTong('excel', true)" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-3 rounded-xl font-black text-xs uppercase"><i class="fa-solid fa-file-excel mr-1.5"></i> Xuất Excel</button>
+                        <button onclick="chayTong('pdf', true)" class="flex-1 bg-red-600 hover:bg-red-700 text-white px-3 py-3 rounded-xl font-black text-xs uppercase"><i class="fa-solid fa-file-pdf mr-1.5"></i> In / PDF</button>
+                    </div>
+                </div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="font-black text-sm text-slate-800 mb-3">Thông tin in trên báo cáo tổng</h3>
+                <div class="flex flex-wrap gap-3">
+                    <label class="block flex-1 min-w-[140px] text-[11px] font-bold text-slate-600">Số báo cáo <input type="text" id="t-so" oninput="doiNguoiKy()" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-white" placeholder="Để trống nếu không cần"></label>
+                    <label class="block flex-1 min-w-[140px] text-[11px] font-bold text-slate-600">Người lập biểu <input type="text" id="t-lap" list="ds-nguoi-lap" oninput="doiNguoiKy()" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-white" placeholder="Chọn hoặc nhập họ tên"></label>
+                    <label class="block flex-1 min-w-[140px] text-[11px] font-bold text-slate-600">Lãnh đạo ký <input type="text" id="t-ld" list="ds-lanh-dao" oninput="doiNguoiKy()" class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-extrabold text-slate-800 bg-white" placeholder="Chọn hoặc nhập họ tên"></label>
+                </div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 id="td-tieu-de" class="font-black text-sm text-slate-800 mb-3">Tiến độ nộp báo cáo</h3>
+                <div id="td-khoa" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-2"></div>
+                <div id="td-tin" class="text-sm font-bold"></div>
+            </div>
+        </div>
+
         <!-- Bộ lọc màn XEM LẠI -->
         <div id="loc-xem" class="hidden no-print bg-white p-5 mb-5 rounded-2xl border border-slate-200 shadow-sm">
             <div class="flex flex-wrap items-end gap-4">
@@ -281,6 +323,7 @@
                     <div class="text-center md:text-left print-header-left w-full md:w-auto">
                         <p class="font-bold text-[10px] uppercase text-slate-500 print:text-black">SỞ Y TẾ VĨNH LONG</p>
                         <p class="font-extrabold text-[12px] border-b-2 border-slate-900 pb-0.5 uppercase inline-block print:text-[10pt] print:border-black">BVĐK KHU VỰC CẦU NGANG</p>
+                        <p id="so-bc" class="text-[11px] font-bold print:text-black"></p>
                         <div class="mt-2 print:mt-1 font-bold text-[12px] uppercase print:text-black text-blue-800 flex justify-center md:justify-start print:justify-center items-center">
                             <span class="mr-1">ĐƠN VỊ:</span>
                             <span id="ten-khoa"></span>
@@ -333,7 +376,7 @@
                     <table class="w-full bg-white border-collapse border border-slate-300 self-start print:border-black"><tbody id="chi-so-trai"></tbody></table>
                     <table class="w-full bg-white border-collapse border border-slate-300 self-start print:border-black"><tbody id="chi-so-phai"></tbody></table>
                 </div>
-                <div class="no-print grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
+                <div id="khung-ten" class="no-print grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
                     <label class="text-[11px] font-bold text-slate-500">Người lập biểu
                         <input type="text" id="nguoi-lap" list="ds-nguoi-lap" oninput="capNhatChuKy()" class="mt-1 w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-white font-bold text-slate-800" placeholder="Nhập họ tên..."></label>
                     <label id="khung-sdt" class="text-[11px] font-bold text-slate-500">Số điện thoại
@@ -349,7 +392,7 @@
                 <div><p class="font-bold uppercase" id="in-chuc-danh">Lãnh đạo trực đơn vị</p><div class="signature-space"></div><p class="signature-name" id="in-lanh-dao"></p></div>
             </div>
 
-            <div class="p-4 bg-slate-100 flex flex-wrap justify-end gap-3 no-print border-t">
+            <div id="khung-nut" class="p-4 bg-slate-100 flex flex-wrap justify-end gap-3 no-print border-t">
                 <button id="btn-xoa" onclick="xoaBaoCao()" class="hidden px-5 py-2.5 bg-white border-2 border-red-500 text-red-600 rounded-xl font-bold text-xs uppercase">Xóa báo cáo</button>
                 <button id="btn-sua" onclick="luuSua()" class="hidden px-5 py-2.5 bg-green-600 text-white rounded-xl font-bold text-xs uppercase hover:bg-green-700">Lưu sửa đổi</button>
                 <button id="btn-excel" onclick="xuatExcel()" class="px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-bold text-xs uppercase hover:bg-emerald-700"><i class="fa-solid fa-file-excel mr-1.5"></i> Xuất Excel</button>
@@ -359,7 +402,7 @@
         </div>
     </main>
 
-    <script src="baocaotet.js?v=20261229-2"></script>
+    <script src="baocaotet.js?v=20261229-3"></script>
     <!-- TẾT 2027 (mẫu A): tự chạy 01/01 – 20/02/2027, ngoài thời gian đó không làm gì. Bỏ: xóa dòng này + file tet.js -->
     <script src="tet.js?v=20261229-1" defer></script>
 </body>

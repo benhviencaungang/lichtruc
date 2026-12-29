@@ -85,18 +85,19 @@ async function khoiTao() {
     khoaNhap = dsKhoa.includes(nguoiDung.ActiveKhoa) ? nguoiDung.ActiveKhoa : dsKhoa[0];
     dsKhoa.forEach(k => { $('chon-khoa').add(new Option(KHOA_BC[k], k)); $('x-khoa').add(new Option(KHOA_BC[k], k)); });
     if (laAdmin) {
-        $('x-khoa').add(new Option('TOÀN VIỆN (tổng cộng)', TOAN_VIEN), 0);
+        $('nav-tong').classList.remove('hidden');
         DS_NGUOI_LAP.forEach(t => $('ds-nguoi-lap').append(new Option('', t)));
         DS_LANH_DAO.forEach(t => $('ds-lanh-dao').append(new Option('', t)));
     }
     $('x-khoa').selectedIndex = 0;
     homNay = ngayMay();
-    $('x-tu').value = $('x-den').value = homNay;
+    ['x-tu', 'x-den', 't-ngay', 't-tu', 't-den'].forEach(id => { $(id).value = homNay; });
+    if (laAdmin) $('t-lap').value = nguoiDung.HoTen || '';
     $('chon-khoa').value = khoaNhap;
     nhap = phieuTrong(homNay, khoaNhap);
     $('thong-bao').classList.add('hidden');
     $('man-chinh').classList.remove('hidden');
-    chuyenMan('nhap');
+    chuyenMan(laAdmin ? 'tong' : 'nhap');
     setInterval(sangNgayMoi, 60000);
 }
 
@@ -167,11 +168,15 @@ function ghiTieuDe(tenKhoa, tu, den) {
 
 // ---------- Chuyển màn ----------
 function chuyenMan(m) {
-    if (m === 'xem' && man === 'nhap' && $('ngay').value) nhap = docPhieu();
+    if (m !== 'nhap' && man === 'nhap' && $('ngay').value) nhap = docPhieu();
     man = m;
     const nhapLieu = m === 'nhap';
-    ['nhap', 'xem'].forEach(x => { $('nav-' + x).classList.toggle('bg-indigo-700', x === m); $('nav-' + x).classList.toggle('border-b-2', x === m); });
-    $('loc-xem').classList.toggle('hidden', nhapLieu);
+    ['nhap', 'xem', 'tong'].forEach(x => { $('nav-' + x).classList.toggle('bg-indigo-700', x === m); $('nav-' + x).classList.toggle('border-b-2', x === m); });
+    $('loc-xem').classList.toggle('hidden', m !== 'xem');
+    $('loc-tong').classList.toggle('hidden', m !== 'tong');
+    $('khung-ten').classList.toggle('hidden', m === 'tong');
+    $('khung-nut').classList.toggle('hidden', m === 'tong');
+    $('so-bc').textContent = '';
     $('khung-ngay').classList.toggle('hidden', !nhapLieu);
     $('khung-sdt').classList.remove('hidden');
     ['nguoi-lap', 'sdt', 'lanh-dao'].forEach(id => { $(id).readOnly = false; });
@@ -181,7 +186,7 @@ function chuyenMan(m) {
     $('chon-khoa').classList.toggle('hidden', !nhieuKhoa);
     $('ten-khoa').className = nhieuKhoa ? 'hidden show-on-print' : '';
     if (nhapLieu) { $('phieu').classList.remove('hidden'); ghiPhieu(nhap, false); ghiTieuDe(KHOA_BC[khoaNhap], nhap.NgayBaoCao, nhap.NgayBaoCao); taiBNCu(); }
-    else { luotTai++; dangXem = null; $('phieu').classList.add('hidden'); xemLai(); }
+    else { luotTai++; dangXem = null; $('phieu').classList.add('hidden'); if (m === 'tong') chayTong('xem', false); else xemLai(); }
 }
 
 function doiKhoa(k) {
@@ -241,27 +246,26 @@ function congBaoCao(ds, tu, den) {
     return kq;
 }
 
-async function xemLai() {
-    const khoa = $('x-khoa').value, tu = $('x-tu').value, den = $('x-den').value, td = $('tien-do');
-    if (!tu || !den) return alert('Vui lòng chọn ngày!');
-    if (tu > den) return alert('Từ ngày phải trước hoặc bằng Đến ngày!');
-    const luot = ++luotTai;
-    dangXem = null; $('phieu').classList.add('hidden'); td.className = 'mt-4 text-sm font-bold text-slate-500'; td.textContent = 'Đang tải...';
+// Tải báo cáo rồi hiện lên phiếu. Trả về { data, thieu } hoặc null nếu lỗi / đã chuyển màn
+async function taiPhieu(khoa, tu, den, tin) {
+    const luot = ++luotTai, manLuc = man;
+    dangXem = null; $('phieu').classList.add('hidden');
+    tin.className = 'mt-3 text-sm font-bold text-slate-500'; tin.textContent = 'Đang tải...';
     let q = _supabase.from('BaoCaoTet').select('*').gte('NgayBaoCao', tu).lte('NgayBaoCao', den).order('NgayBaoCao').limit(1000);
     if (khoa !== TOAN_VIEN) q = q.eq('MaKhoa', khoa);
     const { data, error } = await q;
-    if (luot !== luotTai || man !== 'xem') return;
-    if (error) { td.className = 'mt-4 text-sm font-bold text-red-600'; td.textContent = '⚠ ' + loiDeHieu(error); return; }
+    if (luot !== luotTai || man !== manLuc) return null;
+    if (error) { tin.className = 'mt-3 text-sm font-bold text-red-600'; tin.textContent = '⚠ ' + loiDeHieu(error); return null; }
 
     // Khoa / ngày còn thiếu
     const can = khoa === TOAN_VIEN ? Object.keys(KHOA_BC) : [khoa], thieu = [];
-    for (let n = tu, i = 0; n <= den && i < 62; n = congNgay(n, 1), i++) {
+    for (let n = tu; n <= den; n = congNgay(n, 1)) {
         const t = can.filter(k => !data.some(r => r.NgayBaoCao === n && r.MaKhoa === k));
         if (t.length) thieu.push(`${ngayVN(n)}: ${t.map(k => KHOA_BC[k]).join(', ')}`);
     }
-    td.className = 'mt-4 text-sm font-bold whitespace-pre-line ' + (thieu.length ? 'text-red-600' : 'text-emerald-700');
-    td.textContent = thieu.length ? 'Chưa có báo cáo:\n' + thieu.join('\n') : '✔ Đã có đủ báo cáo.';
-    if (!data.length) return;
+    tin.className = 'mt-3 text-sm font-bold whitespace-pre-line ' + (thieu.length ? 'text-red-600' : 'text-emerald-700');
+    tin.textContent = thieu.length ? 'Chưa có báo cáo:\n' + thieu.join('\n') : '✔ Đã có đủ báo cáo.';
+    if (!data.length) return { data, thieu };
 
     const mot = khoa !== TOAN_VIEN && tu === den, p = mot ? data[0] : congBaoCao(data, tu, den);
     dangXem = { khoa, tu, den, id: mot ? data[0].Id : null };
@@ -272,6 +276,53 @@ async function xemLai() {
     ['nguoi-lap', 'sdt', 'lanh-dao'].forEach(id => { $(id).readOnly = mot && !laAdmin; });
     $('btn-sua').classList.toggle('hidden', !suaDuoc); $('btn-xoa').classList.toggle('hidden', !suaDuoc);
     ghiTieuDe(khoa === TOAN_VIEN ? 'TOÀN VIỆN' : KHOA_BC[khoa], tu, den);
+    return { data, thieu };
+}
+
+function ngayHopLe(tu, den) {
+    const loi = !tu || !den ? 'Vui lòng chọn ngày!' : tu > den ? 'Từ ngày phải trước hoặc bằng Đến ngày!' : congNgay(tu, 61) < den ? 'Chỉ tổng hợp tối đa 62 ngày một lần!' : '';
+    if (loi) alert(loi);
+    return !loi;
+}
+
+async function xemLai() {
+    const tu = $('x-tu').value, den = $('x-den').value;
+    if (ngayHopLe(tu, den)) await taiPhieu($('x-khoa').value, tu, den, $('tien-do'));
+}
+
+// ---------- TỔNG HỢP & XUẤT (Admin KHTH) ----------
+function doiNguoiKy() {
+    $('nguoi-lap').value = $('t-lap').value; $('lanh-dao').value = $('t-ld').value;
+    $('so-bc').textContent = $('t-so').value.trim() ? 'Số: ' + $('t-so').value.trim() : '';
+    capNhatChuKy();
+}
+
+// Ô trạng thái từng khoa (khi xem 1 ngày); bấm vào để mở, sửa hoặc xóa báo cáo của khoa đó
+function veTienDo(data, ngay) {
+    $('td-khoa').replaceChildren(...Object.keys(KHOA_BC).map(k => {
+        const r = data.find(x => x.MaKhoa === k), o = document.createElement('button'), ten = document.createElement('div'), ct = document.createElement('div');
+        o.className = 'text-left p-3 rounded-xl border-2 ' + (r ? 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100' : 'bg-red-50 border-red-200 text-red-700');
+        ten.className = 'font-black text-sm'; ten.textContent = (r ? '✔ ' : '✘ ') + KHOA_BC[k];
+        ct.className = 'text-[11px] font-medium'; ct.textContent = r ? `${r.NguoiLap} - ${r.SoDienThoai}` : 'Chưa nộp';
+        o.append(ten, ct); o.disabled = !r;
+        o.onclick = () => { $('x-khoa').value = k; $('x-tu').value = $('x-den').value = ngay; chuyenMan('xem'); };
+        return o;
+    }));
+}
+
+async function chayTong(viec, nhieu) {
+    const tu = $(nhieu ? 't-tu' : 't-ngay').value, den = $(nhieu ? 't-den' : 't-ngay').value;
+    if (!ngayHopLe(tu, den)) return;
+    $('td-tieu-de').textContent = 'Tiến độ nộp báo cáo ' + (tu === den ? 'ngày ' + ngayVN(tu) : `từ ${ngayVN(tu)} đến ${ngayVN(den)}`);
+    $('td-khoa').replaceChildren();
+    const kq = await taiPhieu(TOAN_VIEN, tu, den, $('td-tin'));
+    if (!kq) return;
+    if (tu === den) { veTienDo(kq.data, tu); if (kq.thieu.length) $('td-tin').textContent = `Đã nộp ${kq.data.length}/${Object.keys(KHOA_BC).length} khoa.`; }
+    doiNguoiKy();
+    if (viec === 'xem') return;
+    if (!kq.data.length) return alert('Chưa có khoa nào nộp báo cáo trong thời gian này nên không có số liệu để xuất.');
+    if (kq.thieu.length && !confirm('Còn thiếu báo cáo:\n' + kq.thieu.slice(0, 10).join('\n') + (kq.thieu.length > 10 ? '\n...' : '') + '\n\nVẫn xuất?')) return;
+    if (viec === 'excel') xuatExcel(); else window.print();
 }
 
 async function luuSua() {
@@ -298,9 +349,9 @@ function xuatExcel() {
     const tong = COT.map((_, c) => DONG.reduce((t, d) => t + p.SoLieu[d.stt][c], 0));
     const [tieuDe, ky] = $('dong-ky').textContent.split('\n');
     const a = [
-        dong([0, 'SỞ Y TẾ VĨNH LONG'], [7, 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM']),
-        dong([0, 'BVĐK KHU VỰC CẦU NGANG'], [7, 'Độc lập - Tự do - Hạnh phúc']),
-        dong([0, 'ĐƠN VỊ: ' + $('ten-khoa').textContent.toUpperCase()], [7, $('dong-ngay').textContent]),
+        dong([0, 'SỞ Y TẾ VĨNH LONG'], [5, 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM']),
+        dong([0, 'BVĐK KHU VỰC CẦU NGANG' + ($('so-bc').textContent ? ' - ' + $('so-bc').textContent : '')], [5, 'Độc lập - Tự do - Hạnh phúc']),
+        dong([0, 'ĐƠN VỊ: ' + $('ten-khoa').textContent.toUpperCase()], [5, $('dong-ngay').textContent]),
         dong([0, 'BÁO CÁO NHANH TRỰC TUYẾN']), dong([0, tieuDe]), dong([0, ky]), trong(),
         ['TT', 'CHỈ TIÊU KHÁM, CẤP CỨU', 'BN CŨ', 'KHÁM BỆNH', '', 'VÀO VIỆN', 'CHUYỂN TUYẾN', '', 'RA VIỆN', '', 'TỬ VONG', '', 'BN HIỆN CÓ', ''],
         ['', '', ...COT],
@@ -308,12 +359,12 @@ function xuatExcel() {
         ['', 'TỔNG CỘNG', ...tong], trong(),
         dong([0, 'II. CÁC CHỈ SỐ CHUYÊN MÔN KHÁC']),
         ...CHI_SO.map(s => dong([0, s.stt || ''], [1, s.ten], [5, p.ChiSo[s.id]])), trong(),
-        dong([0, 'NGƯỜI LẬP BIỂU'], [7, chucDanh(p.LanhDao).toUpperCase()]), trong(), trong(), trong(),
-        dong([0, p.NguoiLap], [7, p.LanhDao])
+        dong([0, 'NGƯỜI LẬP BIỂU'], [5, chucDanh(p.LanhDao).toUpperCase()]), trong(), trong(), trong(),
+        dong([0, p.NguoiLap], [5, p.LanhDao])
     ];
     const ws = XLSX.utils.aoa_to_sheet(a), g = (r1, c1, r2, c2) => ({ s: { r: r1, c: c1 }, e: { r: r2, c: c2 } });
     const hBang = 7, hTong = hBang + 2 + DONG.length, hCS = hTong + 3, hKy = hCS + CHI_SO.length + 1;
-    ws['!merges'] = [0, 1, 2, hKy, hKy + 4].flatMap(r => [g(r, 0, r, 6), g(r, 7, r, 13)]).concat(
+    ws['!merges'] = [0, 1, 2, hKy, hKy + 4].flatMap(r => [g(r, 0, r, 4), g(r, 5, r, 13)]).concat(
         [3, 4, 5].map(r => g(r, 0, r, 13)), [g(hBang, 0, hBang + 1, 0), g(hBang, 1, hBang + 1, 1)],
         [3, 6, 8, 10, 12].map(c => g(hBang, c, hBang, c + 1)), CHI_SO.map((_, i) => g(hCS + i, 1, hCS + i, 4)));
     ws['!cols'] = [{ wch: 4 }, { wch: 18 }, ...COT.map(() => ({ wch: 4.7 }))];
@@ -330,7 +381,7 @@ function xuatExcel() {
     }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'BaoCao');
-    const x = man === 'xem' ? dangXem : { khoa: khoaNhap, tu: p.NgayBaoCao, den: p.NgayBaoCao };
+    const x = man !== 'nhap' ? dangXem : { khoa: khoaNhap, tu: p.NgayBaoCao, den: p.NgayBaoCao };
     XLSX.writeFile(wb, `BaoCaoNhanh_${x.khoa === TOAN_VIEN ? 'ToanVien' : x.khoa}_${x.tu}${x.den !== x.tu ? '_den_' + x.den : ''}.xlsx`);
 }
 
