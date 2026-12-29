@@ -2215,6 +2215,14 @@
         }
 
         async function enterApp() {
+            // Đến từ trang Báo cáo nhanh Tết khi chưa đăng nhập -> đăng nhập xong quay lại đó
+            try {
+                if (!currentUser.must_change && sessionStorage.getItem('veTrang') === 'baocaotet.html') {
+                    sessionStorage.removeItem('veTrang');
+                    window.location.href = 'baocaotet.html';
+                    return;
+                }
+            } catch (e) { }
             const _b = document.getElementById('boot-screen'); if (_b) _b.classList.add('hidden');
             document.getElementById('login-screen').classList.add('hidden');
             const sidebar = document.getElementById('sidebar');

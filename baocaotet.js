@@ -66,8 +66,11 @@ function dungBang() {
 
 async function khoiTao() {
     try {
+        // Chưa đăng nhập: authGuard đưa về index.html; ghi nhớ để đăng nhập xong quay lại đây (index.html đọc 'veTrang')
+        try { sessionStorage.setItem('veTrang', 'baocaotet.html'); } catch (e) { }
         nguoiDung = await authGuard();
         if (!nguoiDung) return;
+        if (!nguoiDung.must_change) try { sessionStorage.removeItem('veTrang'); } catch (e) { }
         if (nguoiDung.NgayNghi) return authLogout();
         if (nguoiDung.must_change) { location.href = 'index.html'; return; }   // phải đổi mật khẩu trước
     } catch (e) { return baoTin('Không kiểm tra được đăng nhập: ' + loiDeHieu(e)); }
