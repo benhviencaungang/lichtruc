@@ -1,7 +1,7 @@
 // ============================================================================
 //  baocaotet.js - Báo cáo Lễ, Tết (baocaotet.html)
 //  Đăng nhập: tài khoản Lịch trực (auth-shared.js). Lưu: bảng Supabase "BaoCaoTet".
-//  Khoa gửi trước 06:35, sửa lại được trước 07:00. Admin KHTH duyệt, chốt ngày; chốt rồi thì không sửa được.
+//  Khoa gửi trước 06:35, gửi lại được đến 07:00. 07:00 tự động chốt; Admin KHTH chốt sớm hoặc mở chốt lại được.
 //  Giờ và quyền do máy chủ kiểm soát (trigger bct_ghi_vet trong baocaotet.sql), trang này chỉ hiển thị.
 // ============================================================================
 'use strict';
@@ -31,7 +31,8 @@ let nguoiDung = null, laAdmin = false, dsKhoa = [];
 let nhanVien = [];   // nhân viên các khoa được phép + Ban Giám đốc (chỉ Admin): để chọn lãnh đạo
 const HAN_GUI = '06:35', HAN_SUA = '07:00';   // đổi HAN_SUA thì đổi cả trong baocaotet.sql
 let banGui = null;      // báo cáo đã gửi của khoa + ngày đang mở ở màn Lập báo cáo
-let chotNhap = null;    // thông tin chốt của ngày đang mở ở màn Lập báo cáo
+let moChot = null;       // dòng 'đang mở chốt' của ngày vừa tải (sau 07:00 Admin KHTH mở lại)
+let chotNhap = null, moNhap = null;    // thông tin chốt của ngày đang mở ở màn Lập báo cáo
 let anMenu = null;      // menu đang ẩn với nhân viên? null: máy chủ chưa có bảng cài đặt
 let danhBa = { dn: '', nguoi: {} };
 let coDuyet = true;     // false: máy chủ chưa chạy bản SQL có duyệt / chốt
@@ -183,11 +184,16 @@ async function tuLamMoi() {
 const kyCua = (ds, chot) => JSON.stringify([ds.map(r => [r.Id, r.NgaySua, r.NgayDuyet]).sort(), !!chot]);
 
 async function taiChot(ngay) {
-    const { data, error } = await _supabase.from('BaoCaoTet_Chot').select('*').eq('NgayBaoCao', ngay);
-    if (error) { if (error.code === 'PGRST205' || error.code === '42P01') coDuyet = false; return null; }
+    const { data, error } = await _supabase.from('BaoCaoTet_Chot').select('NgayBaoCao, NgayChot, TenNguoiChot, DaMo').eq('NgayBaoCao', ngay);
+    moChot = null;
+    if (error) { if (['PGRST205', '42P01', '42703'].includes(error.code)) coDuyet = false; return null; }
     coDuyet = true;
-    return data[0] || null;
+    if (data[0] && !data[0].DaMo) return data[0];
+    if (data[0]) { moChot = data[0]; return null; }
+    return tuChot(ngay);
 }
+// Không ai chốt tay: đúng 07:00 là chốt (máy chủ cũng tính y như vậy, hàm bct_da_chot)
+const tuChot = ngay => Date.now() >= hanLuc(ngay, HAN_SUA) ? { tuDong: true, NgayChot: new Date(hanLuc(ngay, HAN_SUA)).toISOString() } : null;
 
 // ---------- Phiếu <-> màn hình ----------
 function phieuTrong(ngay, khoa) {
@@ -292,7 +298,7 @@ async function taiBNCu(ngam) {
     // Chỉ nạp lại phiếu khi báo cáo trên máy chủ khác bản đang mở, để không mất số đang sửa dở
     if (gui && (!banGui || banGui.Id !== gui.Id || banGui.NgaySua !== gui.NgaySua)) ghiPhieu(gui, false);
     else if (!gui && banGui) ghiPhieu(phieuTrong(ngay, khoa), false);
-    banGui = gui; chotNhap = chot;
+    banGui = gui; chotNhap = chot; moNhap = moChot;
 
     let lech = false;
     const duocSua = duocSuaNhap();
@@ -308,24 +314,26 @@ async function taiBNCu(ngam) {
     capNhatTrangThai();
 }
 
-const duocSuaNhap = () => !chotNhap && (!banGui || (coDuyet && (laAdmin || Date.now() < hanLuc($('ngay').value, HAN_SUA))));
+const duocSuaNhap = () => !chotNhap && (!banGui || coDuyet);
 
 // Nhãn trạng thái, đếm ngược và khóa / mở phiếu theo quy định
 function capNhatTrangThai() {
+    if (coDuyet && !chotNhap && !moNhap) chotNhap = tuChot($('ngay').value);
     const ngay = $('ngay').value, gio = Date.now(), hGui = hanLuc(ngay, HAN_GUI), hSua = hanLuc(ngay, HAN_SUA), duoc = duocSuaNhap();
     let nhan, mau, mota;
     if (chotNhap) {
         nhan = 'Đã chốt'; mau = 'bg-slate-700 text-white';
-        mota = `CNTT (KHTH) đã chốt ngày ${ngayVN(ngay)} lúc ${gioVN(chotNhap.NgayChot)}. ` + (banGui ? 'Báo cáo không sửa được nữa.' : 'Khoa chưa gửi báo cáo ngày này, liên hệ CNTT (KHTH).');
+        mota = (chotNhap.tuDong ? `Đã tự động chốt lúc ${HAN_SUA} ngày ${ngayVN(ngay)}. ` : `CNTT (KHTH) đã chốt lúc ${gioVN(chotNhap.NgayChot)}. `) +
+            (banGui ? `Khoa đã gửi${banGui.NgayDuyet ? ', đã duyệt' : ', chờ duyệt'}. Cần sửa: ` : 'Khoa CHƯA gửi báo cáo ngày này. Cần gửi bổ sung: ') + 'liên hệ CNTT (KHTH) mở chốt.';
     } else if (!banGui) {
         const tre = gio >= hGui;
         nhan = tre ? 'Quá hạn gửi' : 'Chưa gửi'; mau = tre ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-900';
-        mota = tre ? `Đã quá ${HAN_GUI} ngày ${ngayVN(ngay)}. Vẫn gửi được nhưng sẽ bị ghi nhận là trễ, hãy gửi ngay.` : `Còn ${conLai(hGui - gio)} đến hạn gửi (${HAN_GUI} ngày ${ngayVN(ngay)}).`;
+        mota = tre ? (moNhap ? 'CNTT (KHTH) đang mở chốt, hãy gửi ngay.' : `Đã quá ${HAN_GUI}. Còn gửi được ${conLai(hSua - gio)} (đến ${HAN_SUA}), ghi nhận là trễ.`) : `Còn ${conLai(hGui - gio)} đến hạn gửi (${HAN_GUI} ngày ${ngayVN(ngay)}).`;
     } else {
         const duyet = !!banGui.NgayDuyet;
         nhan = duyet ? 'Đã duyệt' : coDuyet ? 'Đã gửi, chờ duyệt' : 'Đã gửi'; mau = duyet ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800';
         mota = `${banGui.NguoiLap} gửi lúc ${gioVN(banGui.NgayTao)}${guiTre(banGui) ? ' (trễ)' : ''}${banGui.NgaySua ? `, sửa lúc ${gioVN(banGui.NgaySua)}` : ''}. ` +
-            (laAdmin && coDuyet ? 'Admin KHTH sửa được đến khi chốt ngày.' : duoc ? `Còn sửa được ${conLai(hSua - gio)} (đến ${HAN_SUA}).` : 'Đã hết giờ sửa. Cần sửa: liên hệ CNTT (KHTH).');
+            (!duoc ? 'Cần sửa: liên hệ CNTT (KHTH).' : moNhap ? 'CNTT (KHTH) đang mở chốt, sửa được đến khi chốt lại.' : `Còn sửa và gửi lại được ${conLai(hSua - gio)} (đến ${HAN_SUA}).`);
     }
     $('tt-nhan').className = 'px-3 py-1 rounded-full text-sm font-bold ' + mau; $('tt-nhan').textContent = nhan;
     $('tt-mota').textContent = mota;
@@ -433,7 +441,7 @@ async function taiPhieu(khoa, tu, den, tin) {
     dangXem = { khoa, tu, den, id: mot ? data[0].Id : null, nhap71: p.nhap71 };
     $('phieu').classList.remove('hidden');
     const suaDuoc = mot && laAdmin && !chot;
-    if (mot) tin.textContent = `✔ ${data[0].NguoiLap} gửi lúc ${gioVN(data[0].NgayTao)}${guiTre(data[0]) ? ' (trễ)' : ''}. ` + (chot ? 'Ngày này đã chốt, không sửa được.' : data[0].NgayDuyet ? 'Đã duyệt.' : coDuyet ? 'Đang chờ duyệt.' : '');
+    if (mot) tin.textContent = `✔ ${data[0].NguoiLap} gửi lúc ${gioVN(data[0].NgayTao)}${guiTre(data[0]) ? ' (trễ)' : ''}. ` + (chot ? 'Ngày này đã chốt' + (laAdmin ? ', cần sửa thì mở chốt ở mục Duyệt & tổng hợp.' : ', không sửa được.') + (data[0].NgayDuyet ? ' Đã duyệt.' : ' Chờ duyệt.') : data[0].NgayDuyet ? 'Đã duyệt.' : coDuyet ? 'Đang chờ duyệt.' : '');
     ghiPhieu(p, !suaDuoc);
     $('khung-sdt').classList.toggle('hidden', !mot);
     ['nguoi-lap', 'sdt'].forEach(id => { $(id).readOnly = mot && !suaDuoc; }); $('lanh-dao').disabled = mot && !suaDuoc;
@@ -518,7 +526,7 @@ function veTienDo(data, ngay, chot) {
         const nut = tao('div', 'flex gap-2 mt-auto'), xem = tao('button', 'flex-1 px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50', chot ? 'Xem' : 'Xem / sửa');
         xem.onclick = () => { $('x-khoa').value = k; $('x-tu').value = $('x-den').value = ngay; chuyenMan('xem'); };
         nut.append(xem);
-        if (coDuyet && !chot) {
+        if (coDuyet && !(chot && r.NgayDuyet)) {
             const d = tao('button', 'flex-1 px-3 py-1.5 rounded-lg text-xs font-bold ' + (r.NgayDuyet ? 'border border-slate-300 text-slate-600 hover:bg-slate-50' : 'bg-medical-600 text-white hover:bg-medical-700'), r.NgayDuyet ? 'Bỏ duyệt' : 'Duyệt');
             d.onclick = async () => { d.disabled = true; await goiHam('bct_duyet', { p_id: r.Id, p_duyet: !r.NgayDuyet }); chayTong('xem', false); };
             nut.append(d);
@@ -544,8 +552,8 @@ async function chotNgay(chot) {
     const ngay = ngayDuyet;
     if (chot) {
         const thieu = Object.keys(KHOA_BC).filter(k => !dsNgay.some(r => r.MaKhoa === k)).map(k => KHOA_BC[k]), cho = dsNgay.filter(r => !r.NgayDuyet).map(r => KHOA_BC[r.MaKhoa]);
-        if (!confirm(`Chốt ngày ${ngayVN(ngay)}?\nSau khi chốt, các khoa không gửi và không sửa được nữa.` + (thieu.length ? `\n\n⚠ CHƯA GỬI: ${thieu.join(', ')}` : '') + (cho.length ? `\n\nChưa duyệt, sẽ được duyệt luôn: ${cho.join(', ')}` : ''))) return;
-    } else if (!confirm(`Mở chốt ngày ${ngayVN(ngay)}?\nBáo cáo ngày này sẽ sửa được trở lại.`)) return;
+        if (!confirm(`Chốt ngày ${ngayVN(ngay)}?\nSau khi chốt, các khoa không gửi và không sửa được nữa.` + (Date.now() < hanLuc(ngay, HAN_SUA) ? ` (Không bấm thì ${HAN_SUA} tự chốt.)` : '') + (thieu.length ? `\n\n⚠ CHƯA GỬI: ${thieu.join(', ')}` : '') + (cho.length ? `\n\nChưa duyệt, sẽ được duyệt luôn: ${cho.join(', ')}` : ''))) return;
+    } else if (!confirm(`Mở chốt ngày ${ngayVN(ngay)}?\nCác khoa sẽ gửi và sửa được trở lại ` + (Date.now() < hanLuc(ngay, HAN_SUA) ? `đến ${HAN_SUA}, sau đó tự chốt.` : 'cho đến khi anh/chị bấm Chốt ngày. Nhớ chốt lại sau khi khoa sửa xong.'))) return;
     await goiHam('bct_chot', { p_ngay: ngay, p_chot: chot });
     chayTong('xem', false);
 }
@@ -570,8 +578,9 @@ async function chayTong(viec, nhieu) {
         const cho = kq.data.filter(r => !r.NgayDuyet).length;
         if (kq.thieu.length) $('td-tin').textContent = `Đã gửi ${kq.data.length}/${Object.keys(KHOA_BC).length} khoa.`;
         $('td-chot').textContent = !coDuyet ? '⚠ Chưa dùng được duyệt / chốt: cần chạy lại file baocaotet.sql trên Supabase.'
-            : kq.chot ? `Đã chốt lúc ${gioVN(kq.chot.NgayChot)} bởi ${kq.chot.TenNguoiChot || 'Admin KHTH'}. Khoa không sửa được nữa.` : `Chưa chốt. ${cho ? cho + ' báo cáo chờ duyệt.' : 'Không có báo cáo chờ duyệt.'}`;
-        $('btn-duyet-het').classList.toggle('hidden', !coDuyet || !!kq.chot || !cho);
+            : (kq.chot ? (kq.chot.tuDong ? `Đã tự động chốt lúc ${HAN_SUA}.` : `Đã chốt lúc ${gioVN(kq.chot.NgayChot)} bởi ${kq.chot.TenNguoiChot || 'Admin KHTH'}.`) + ' Khoa không sửa được nữa.'
+                : moChot ? `⚠ Đang mở chốt (${moChot.TenNguoiChot || 'Admin KHTH'} mở lúc ${gioVN(moChot.NgayChot)}). Khoa sửa xong nhớ chốt lại.` : `Chưa chốt, ${HAN_SUA} ngày ${ngayVN(tu)} tự động chốt.`) + (cho ? ` Còn ${cho} báo cáo chờ duyệt.` : '');
+        $('btn-duyet-het').classList.toggle('hidden', !coDuyet || !cho);
         $('btn-chot').classList.toggle('hidden', !coDuyet || !!kq.chot || !kq.data.length);
         $('btn-mo-chot').classList.toggle('hidden', !kq.chot);
     }
