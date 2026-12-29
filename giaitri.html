@@ -169,13 +169,14 @@ main{max-width:1100px;margin:auto;padding:22px 16px 60px}
 .xu{font-size:22px;font-weight:800;color:var(--do)}
 </style>
 <section class="tro" id="bau" role="tabpanel">
-  <h2>Bầu cua vui</h2><p class="goi" id="bau-goi">Chọn con, lắc 3 hột – chơi bằng xu vui, không quy đổi.</p>
+  <h2>Bầu cua vui</h2><p class="goi" id="bau-goi">Chọn con, lắc 3 hột – mỗi ngày 100 xu vui, không quy đổi.</p>
   <div class="luoi2">
     <div><div class="ban" id="bau-ban"></div><p class="ghi">Bấm để chọn hoặc bỏ chọn, mỗi con đặt 10 xu.</p></div>
     <div class="the" style="text-align:center">
       <div class="xu" id="bau-xu">100 xu</div>
       <div class="dia" id="bau-dia"></div>
-      <button class="nut" id="bau-nut">Lắc</button> <button class="nut phu" id="bau-lai">Chơi lại từ 100 xu</button>
+      <button class="nut" id="bau-nut">Lắc</button>
+      <p class="ghi">Mỗi ngày được 100 xu, sang ngày mới tự có lại 100 xu.</p>
       <p id="bau-kq" style="font-weight:700;min-height:1.6em"></p>
     </div>
   </div>
@@ -261,7 +262,87 @@ let DATA = {
     ['Thượng thượng cát', 'Pháo hoa rực sáng trời xanh, năm mới phát đạt, công danh rạng ngời', 'Một năm bứt phá, có thành tích nổi bật.'],
     ['Thượng cát', 'Lá dong gói chặt bánh chưng, tình thân bền chặt, vui mừng quanh năm', 'Gia đình hòa thuận, bạn bè thân thiết.'],
     ['Cát', 'Sông dài ắt có bến bờ, kiên tâm bền chí, đợi chờ quả ngon', 'Việc đang dang dở sẽ có kết quả tốt.'],
-    ['Đại cát', 'Dê vàng gặm cỏ đồi xanh, năm Mùi no đủ, an lành mọi nơi', 'Năm con dê ấm no, bình an, vạn sự như ý.']],
+    ['Đại cát', 'Dê vàng gặm cỏ đồi xanh, năm Mùi no đủ, an lành mọi nơi', 'Năm con dê ấm no, bình an, vạn sự như ý.'],
+    ['Đại cát', 'Sớm mai chim hót đầu cành, lời lành đến cửa, việc thành như mơ', 'Đầu năm có tin vui, việc mong đợi sẽ thành.'],
+    ['Thượng cát', 'Đường quê rợp bóng tre xanh, đi đâu cũng gặp người lành dắt tay', 'Ra ngoài gặp nhiều người tốt giúp đỡ.'],
+    ['Cát', 'Hạt mầm gieo xuống đất mềm, chăm tưới mỗi sớm, ngày thêm nảy chồi', 'Việc mới bắt đầu, cứ đều tay sẽ có kết quả.'],
+    ['Trung cát', 'Trăng non rồi sẽ trăng tròn, việc chưa trọn vẹn sẽ còn dịp sau', 'Chưa như ý ngay, nhưng sẽ có cơ hội tốt hơn.'],
+    ['Đại cát', 'Cửa nhà rộng mở đón xuân, khách quý tới viếng, lộc ân đầy nhà', 'Có khách quý, quan hệ mở rộng, tài lộc vào.'],
+    ['Thượng thượng cát', 'Gió đông thổi thuận cánh buồm, trăm việc như ý, ngọc vàng đầy tay', 'Một năm rất hanh thông, làm gì cũng thuận.'],
+    ['Cát', 'Bếp hồng lửa ấm đêm đông, cả nhà quây quần, mặn nồng yêu thương', 'Gia đình đầm ấm, nên dành thời gian cho người thân.'],
+    ['Tiểu cát', 'Mưa phùn rồi nắng sẽ lên, nhẫn nại đôi chút, ắt nên việc lành', 'Có chút trắc trở đầu năm, kiên nhẫn sẽ qua.'],
+    ['Đại cát', 'Áo trắng tận tụy ngày đêm, người bệnh mau khỏe, phúc thêm cho mình', 'Làm nghề y có tâm, phúc đức tự đến.'],
+    ['Thượng cát', 'Cầu tre nối nhịp đôi bờ, người xa gặp lại, đợi chờ thành vui', 'Có dịp gặp lại bạn cũ, người thân ở xa.'],
+    ['Cát', 'Ngọn nến nhỏ thắp trong đêm, sáng cho người khác, ấm thêm lòng mình', 'Giúp người là giúp mình, được quý mến.'],
+    ['Đại cát', 'Lúa vàng trĩu hạt mùa sau, ruộng sâu trâu nái, giàu sang có ngày', 'Tích lũy đều đặn, cuối năm dư dả.'],
+    ['Thượng cát', 'Thầy hiền dạy chữ đầu xuân, trò ngoan chăm học, mười phần thành công', 'Năm thuận cho học hành, thi cử đạt kết quả.'],
+    ['Trung cát', 'Nước chảy đá mòn có ngày, bền tâm bền chí, chẳng hay cũng thành', 'Việc khó cần bền bỉ, đừng bỏ giữa chừng.'],
+    ['Cát', 'Chậu lan nở giữa hiên nhà, hương thơm lặng lẽ, người xa cũng tìm', 'Sống tử tế, tiếng lành tự lan xa.'],
+    ['Đại cát', 'Đèn khuya phòng trực sáng trưng, ca đêm êm ả, vui mừng sáng ra', 'Ca trực thuận lợi, bàn giao nhẹ nhàng.'],
+    ['Thượng thượng cát', 'Phượng hoàng đậu chốn ngô đồng, gặp thời gặp vận, thành công rạng ngời', 'Gặp đúng thời cơ, nên mạnh dạn nắm lấy.'],
+    ['Cát', 'Chén trà ấm buổi sớm mai, bạn hiền tri kỷ, chuyện dài chẳng phai', 'Có bạn tốt để sẻ chia, tinh thần vững vàng.'],
+    ['Tiểu cát', 'Gió to chớ vội ra khơi, chờ trời lặng sóng, thuyền xuôi bến bờ', 'Việc lớn nên tính kỹ, chọn đúng lúc hãy làm.'],
+    ['Đại cát', 'Nhà ai pháo nổ giòn tan, xuân sang hạnh phúc, muôn vàn niềm vui', 'Năm có nhiều niềm vui, có thể có tin hỷ.'],
+    ['Thượng cát', 'Hoa sen mọc giữa bùn sâu, lòng trong ý sáng, trước sau vẹn toàn', 'Giữ mình ngay thẳng, mọi việc trong sạch, vững vàng.'],
+    ['Cát', 'Con đường đất đỏ quanh co, đi chậm mà chắc, chẳng lo lạc đường', 'Cứ từ từ, đi đúng hướng là đến đích.'],
+    ['Đại cát', 'Cây đa bến nước sân đình, bao năm vẫn vững, gia đình bình yên', 'Nhà cửa yên ổn, cha mẹ khỏe mạnh.'],
+    ['Trung cát', 'Mây đen rồi cũng trôi qua, mặt trời ló dạng, chan hòa nắng xuân', 'Chuyện buồn năm cũ sẽ qua, năm mới tươi sáng.'],
+    ['Thượng cát', 'Kim đan sợi chỉ chẳng rời, đồng nghiệp gắn bó, một đời có nhau', 'Làm việc nhóm ăn ý, được đồng nghiệp tin tưởng.'],
+    ['Cát', 'Cá chép vượt sóng long môn, gắng sức hôm nay, mai còn vinh quang', 'Nỗ lực hôm nay sẽ được ghi nhận sau này.'],
+    ['Đại cát', 'Tay mát chữa bệnh cứu người, ai qua cửa ấy nụ cười trở lại', 'Công việc chuyên môn thuận lợi, được bệnh nhân tin yêu.'],
+    ['Thượng thượng cát', 'Rồng vàng uốn lượn mây xanh, tài danh vang dội, công thành danh toại', 'Năm thăng tiến, có thành tích lớn.'],
+    ['Cát', 'Ngôi nhà nhỏ có vườn rau, đủ ăn đủ mặc, giàu đâu bằng mình', 'Biết đủ là vui, cuộc sống an nhàn.'],
+    ['Tiểu cát', 'Đường trơn chớ vội bước nhanh, giữ gìn sức khỏe, an lành trọn năm', 'Chú ý sức khỏe, đi lại cẩn thận là an toàn.'],
+    ['Đại cát', 'Bánh tét gói chặt lạt tre, tình thân khăng khít, chở che cho nhau', 'Anh em hòa thuận, gặp khó có người đỡ đần.'],
+    ['Thượng cát', 'Gương soi trong vắt mặt hồ, lòng không gợn đục, cơ đồ vững thay', 'Tâm an thì việc thuận, quyết định sáng suốt.'],
+    ['Cát', 'Một cây chẳng thể làm non, ba cây chụm lại, lại còn núi cao', 'Cùng làm cùng chia, việc khó hóa dễ.'],
+    ['Đại cát', 'Tiếng chuông chùa vọng đầu xuân, lòng thanh thản nhẹ, phúc phần thêm sâu', 'Tinh thần thư thái, gặp nhiều may mắn.'],
+    ['Trung cát', 'Quả xanh rồi sẽ chín vàng, đợi thêm ít bữa, ngọt ngào trên tay', 'Việc đang chờ cần thêm thời gian, đừng nóng vội.'],
+    ['Thượng cát', 'Bàn tay khéo léo dệt hoa, công phu tỉ mỉ, người ta khen hoài', 'Sự khéo léo của bạn được đánh giá cao.'],
+    ['Cát', 'Sáo diều vi vút chiều quê, trẻ vui già khỏe, đi về bình an', 'Gia đình đủ đầy niềm vui giản dị.'],
+    ['Đại cát', 'Ruộng sâu cấy sớm mạ xanh, việc làm đúng lúc, lợi lành gấp đôi', 'Làm sớm làm đúng lúc, kết quả vượt mong đợi.'],
+    ['Thượng thượng cát', 'Trăm sông đổ một biển đông, lộc tài tụ lại, thong dong cả đời', 'Tài lộc dồi dào từ nhiều nguồn.'],
+    ['Cát', 'Lời hay ý đẹp tặng nhau, người vui ta cũng vui lâu trong lòng', 'Nói lời tử tế, quan hệ thêm tốt đẹp.'],
+    ['Tiểu cát', 'Lửa nhỏ chớ để quá lâu, canh vừa lửa vừa, món nào cũng ngon', 'Làm việc vừa sức, đừng ôm đồm quá nhiều.'],
+    ['Đại cát', 'Nắng vàng trải khắp hiên khoa, phòng bệnh sạch đẹp, ai qua cũng mừng', 'Khoa phòng được khen, môi trường làm việc vui vẻ.'],
+    ['Thượng cát', 'Thuyền nan chở nặng tình người, sông dài nước lớn, nụ cười chẳng phai', 'Tình nghĩa bền chặt, đi đâu cũng có người thương.'],
+    ['Cát', 'Đếm sao trên bầu trời đêm, mỗi sao một ước, ước thêm điều lành', 'Ước mơ nhỏ sẽ dần thành hiện thực.'],
+    ['Đại cát', 'Bút sa mực đẹp như hoa, văn hay chữ tốt, ai qua cũng tìm', 'Năm tốt cho viết lách, đề tài, sáng kiến.'],
+    ['Trung cát', 'Bước lên từng bậc cầu thang, chậm mà vững chãi, rộn ràng đến nơi', 'Thăng tiến từng bước, chắc chắn và bền.'],
+    ['Thượng cát', 'Đôi chim ríu rít hiên nhà, tình duyên thắm thiết, mặn mà sắt son', 'Tình cảm lứa đôi tốt đẹp, người độc thân gặp duyên.'],
+    ['Cát', 'Hũ gạo đầy, chum nước trong, nhà no người khỏe, ấm lòng quanh năm', 'Cuộc sống đủ đầy, không lo thiếu thốn.'],
+    ['Đại cát', 'Một lời cảm ơn chân thành, bao nhiêu vất vả hóa thành niềm vui', 'Công sức được ghi nhận, nhận nhiều lời cảm ơn.'],
+    ['Thượng thượng cát', 'Mai vàng nở rộ trước sân, phúc lộc thọ đủ, muôn phần an khang', 'Năm toàn vẹn: sức khỏe, tài lộc, gia đạo đều tốt.'],
+    ['Cát', 'Sóng lặng biển êm thuyền về, cá đầy khoang, mẻ lưới thì đầy tay', 'Công việc ổn định, thu nhập đều đặn.'],
+    ['Tiểu cát', 'Hoa nở chớ vội hái ngay, để hương thơm ngát vài ngày hẵng hay', 'Chuyện vui chưa cần vội, để mọi thứ chín muồi.'],
+    ['Đại cát', 'Ông bà con cháu một nhà, ngày xuân chúc thọ, chan hòa niềm vui', 'Gia đình sum họp, người lớn tuổi mạnh khỏe.'],
+    ['Thượng cát', 'Giếng sâu nước mát quanh năm, tâm bền như giếng, việc làm bền lâu', 'Giữ được sự kiên định, thành quả lâu dài.'],
+    ['Cát', 'Vườn ai cam ngọt bưởi thơm, chăm tay vun xới, chẳng ơn ai bằng', 'Tự tay vun đắp, thành quả ngọt ngào.'],
+    ['Đại cát', 'Máy chạy êm, mạng chẳng rơi, hồ sơ trọn vẹn, nơi nơi thuận đường', 'Công việc giấy tờ, hệ thống suôn sẻ cả năm.'],
+    ['Trung cát', 'Cành cong chớ vội bẻ ngang, uốn dần cho thẳng, vững vàng về sau', 'Việc chưa ổn, sửa từ từ sẽ tốt.'],
+    ['Thượng cát', 'Người lành gặp được người lành, như hoa gặp nắng, như cành gặp mưa', 'Gặp người hợp ý, cộng tác suôn sẻ.'],
+    ['Cát', 'Chiếc lá vàng rụng về cội, nhớ nguồn nhớ gốc, phúc lành dài lâu', 'Biết ơn người đi trước, được phù hộ.'],
+    ['Đại cát', 'Tàu về bến, khách đầy ga, đi xa gặp may, về nhà gặp vui', 'Đi công tác, du lịch đều thuận lợi.'],
+    ['Thượng thượng cát', 'Bảng vàng ghi tên đầu xuân, công danh sự nghiệp muôn phần vẻ vang', 'Được khen thưởng, vinh danh trong năm.'],
+    ['Cát', 'Ăn chậm nhai kỹ no lâu, ngủ sâu dậy sớm, ốm đau tránh xa', 'Sinh hoạt điều độ, sức khỏe tốt cả năm.'],
+    ['Tiểu cát', 'Gặp đèo chớ ngại đường xa, nghỉ chân đôi chút, rồi qua bên kia', 'Có lúc mệt mỏi, nghỉ ngơi rồi đi tiếp sẽ tới.'],
+    ['Đại cát', 'Cây nêu dựng giữa sân nhà, xua tan muộn phiền, chan hòa an vui', 'Năm mới bình an, điều xấu tránh xa.'],
+    ['Thượng cát', 'Trống đồng vang vọng ngày xuân, lòng người phấn chấn, muôn phần hăng say', 'Tinh thần làm việc hăng hái, năng suất cao.'],
+    ['Cát', 'Gió nam mát rượi chiều hè, đi làm thong thả, về nhà nghỉ ngơi', 'Cân bằng công việc và nghỉ ngơi hợp lý.'],
+    ['Đại cát', 'Thuốc hay chữa khỏi bệnh lâu, nụ cười trở lại, đâu đâu cũng mừng', 'Người thân đang ốm sẽ mau bình phục.'],
+    ['Trung cát', 'Sương mù rồi sẽ tan dần, đường xa hiện rõ, bước chân nhẹ nhàng', 'Điều còn mơ hồ sẽ sớm rõ ràng.'],
+    ['Thượng cát', 'Ngọc trong đá vẫn sáng ngời, tài năng lấp lánh, người đời biết danh', 'Năng lực của bạn sẽ được phát hiện, trọng dụng.'],
+    ['Cát', 'Hàng xóm láng giềng thân quen, tắt lửa tối đèn có nhau mọi bề', 'Quan hệ xung quanh hòa hợp, được giúp đỡ.'],
+    ['Đại cát', 'Bầu trời xanh ngắt không mây, việc gì cũng sáng, ngày ngày bình yên', 'Năm yên ổn, không sóng gió.'],
+    ['Thượng thượng cát', 'Kim kê gáy sáng đầu non, vận may tới cửa, vàng son rạng ngời', 'Vận may lớn, có cơ hội đổi đời.'],
+    ['Cát', 'Một bữa cơm đủ ba người, chuyện trò vui vẻ, tiếng cười rộn vang', 'Gia đình hạnh phúc từ những điều nhỏ.'],
+    ['Tiểu cát', 'Đi đêm nhớ mang đèn theo, cẩn trọng từng bước, chẳng nghèo chẳng lo', 'Cẩn thận chi tiêu, chuẩn bị chu đáo thì yên.'],
+    ['Đại cát', 'Giao thừa pháo nổ rền vang, năm cũ khép lại, rộn ràng năm mới', 'Khởi đầu mới thuận lợi, rũ bỏ chuyện cũ.'],
+    ['Thượng cát', 'Thuyền chung một bến một dòng, khoa phòng đồng lòng, việc xong nhẹ nhàng', 'Tập thể đoàn kết, mọi việc trôi chảy.'],
+    ['Cát', 'Tre già măng mọc xanh tươi, lớp sau tiếp bước, rạng ngời cha ông', 'Con cháu ngoan ngoãn, học hành tấn tới.'],
+    ['Đại cát', 'Tiếng cười trẻ nhỏ vang xa, nhà đông con cháu, ông bà vui sao', 'Gia đạo sung túc, nhiều niềm vui con trẻ.'],
+    ['Trung cát', 'Gieo hạt thì phải chờ mưa, việc làm hôm trước, hôm sau mới thành', 'Kết quả cần thời gian, cứ kiên nhẫn.'],
+    ['Thượng thượng cát', 'Phúc như biển cả mênh mông, lộc như suối chảy, thong dong trọn đời', 'Phúc lộc song toàn, cả năm như ý.']],
   chu: [
     ['An', 'Bình an cả năm, ra vào thuận lợi.'], ['Phúc', 'Phúc đức đầy nhà, may mắn theo chân.'], ['Lộc', 'Tài lộc dồi dào, làm ăn phát đạt.'],
     ['Thọ', 'Sống khỏe sống lâu, tinh thần minh mẫn.'], ['Tâm', 'Giữ tâm trong sáng, làm việc tận tâm.'], ['Nhẫn', 'Một điều nhịn chín điều lành.'],
@@ -334,9 +415,9 @@ function chao() {
   $('chu-goi').textContent = `Ông đồ tặng ${g} một chữ cho năm mới.`;
   $('doi-goi').textContent = `Đôi câu đối tặng ${g} hôm nay.`;
   $('do-goi').textContent = `${g} thử sức 5 câu mỗi lượt – về Tết, sức khỏe và bệnh viện.`;
-  $('bau-goi').textContent = `${g} chọn con, lắc 3 hột – chơi bằng xu vui, không quy đổi.`;
+  $('bau-goi').textContent = `${g} chọn con, lắc 3 hột – mỗi ngày 100 xu vui, không quy đổi.`;
   $('dem-goi').textContent = `${g} ơi, Giao thừa Đinh Mùi là 0 giờ ngày 06/02/2027.`;
-  hienLoc(); hienQue(); xu = kho.lay(khoaNguoi('xu')) ?? 100; veXu();
+  hienLoc(); hienQue(); xu = layXu(); veXu();
 }
 
 // ===== Tab =====
@@ -459,14 +540,17 @@ $('do-khung').addEventListener('click', e => {
 let xu = 100, chonCon = new Set();
 $('bau-ban').innerHTML = DATA.bauCua.map(([id, ten, h]) => `<button class="con" data-id="${id}" aria-pressed="false"><b>${h}</b><small>${ten}</small></button>`).join('');
 $('bau-dia').innerHTML = [0, 1, 2].map(i => `<div class="hot" id="hot${i}">?</div>`).join('');
-const veXu = () => { $('bau-xu').textContent = `${xu} xu`; kho.ghi(khoaNguoi('xu'), xu); };
+// Mỗi người mỗi ngày 100 xu: sang ngày mới mới có lại, không có nút làm mới
+function layXu() { const d = kho.lay(khoaNguoi('xu')); return d && d.ngay === homNay() && typeof d.xu === 'number' ? d.xu : 100; }
+const veXu = () => { $('bau-xu').textContent = `${xu} xu`; kho.ghi(khoaNguoi('xu'), { ngay: homNay(), xu }); };
 $('bau-ban').addEventListener('click', e => {
   const b = e.target.closest('.con'); if (!b) return;
   const id = b.dataset.id; chonCon.has(id) ? chonCon.delete(id) : chonCon.add(id); b.setAttribute('aria-pressed', chonCon.has(id));
 });
 $('bau-nut').onclick = () => {
   if (!chonCon.size) { $('bau-kq').textContent = 'Chọn ít nhất một con trước khi lắc.'; return; }
-  if (xu < chonCon.size * 10) { $('bau-kq').textContent = 'Hết xu rồi – bấm "Chơi lại từ 100 xu".'; return; }
+  xu = layXu();   // qua ngày mới trong lúc đang mở trang thì có lại 100 xu
+  if (xu < chonCon.size * 10) { veXu(); $('bau-kq').textContent = xu < 10 ? `${tenGoi()} hết xu hôm nay rồi – mai quay lại có 100 xu nhé!` : `Còn ${xu} xu – chọn bớt con (mỗi con 10 xu).`; return; }
   $('bau-nut').disabled = true; const hots = [0, 1, 2].map(i => $('hot' + i)); hots.forEach(h => h.classList.add('lac'));
   const quay = setInterval(() => hots.forEach(h => h.textContent = DATA.bauCua[ngauNhien(6)][2]), 90);
   setTimeout(() => {
@@ -478,7 +562,6 @@ $('bau-nut').onclick = () => {
     if (thang >= 20) phaoNhieu(2);
   }, coDong ? 1200 : 50);
 };
-$('bau-lai').onclick = () => { xu = 100; veXu(); $('bau-kq').textContent = ''; };
 
 // ===== 7. Đếm ngược =====
 const MOC = new Date(DATA.giaoThua); let daBan = false;
