@@ -53,7 +53,7 @@ const so = v => Math.max(0, parseInt(v, 10) || 0);
 const oBang = (stt, c) => document.querySelector(`#than-bang input[data-dong="${stt}"][data-cot="${c}"]`);
 
 // ---------- Khởi tạo ----------
-function baoTin(msg) { $('thong-bao').textContent = msg; $('thong-bao').classList.remove('hidden'); $('man-chinh').classList.add('hidden'); }
+function baoTin(msg) { $('thong-bao').textContent = msg; ['nhap', 'xem'].forEach(x => $('nav-' + x).classList.add('hidden')); lucide.createIcons(); $('thong-bao').classList.remove('hidden'); $('man-chinh').classList.add('hidden'); }
 
 function loiDeHieu(e) {
     const m = (e && (e.message || String(e))) || '';
