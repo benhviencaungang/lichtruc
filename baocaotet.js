@@ -90,6 +90,8 @@ async function khoiTao() {
         DS_NGUOI_LAP.forEach(t => $('ds-nguoi-lap').append(new Option('', t)));
     }
     await taiNhanVien();
+    $('nut-dien').href = 'javascript:' + encodeURIComponent('(' + dienPhanMem + ')();void 0');
+    $('nut-dien').onclick = e => { e.preventDefault(); alert('Đừng bấm ở đây. Hãy KÉO nút này lên thanh dấu trang (Ctrl + Shift + B để hiện), rồi bấm nó khi đang ở trang phần mềm báo cáo.'); };
     if (laAdmin) napLanhDao($('t-ld'), [['Ban Giám đốc', MA_BGD]], '');
     $('x-khoa').selectedIndex = 0;
     homNay = ngayMay();
@@ -347,6 +349,7 @@ async function chayTong(viec, nhieu) {
     if (!ngayHopLe(tu, den)) return;
     $('td-tieu-de').textContent = 'Tiến độ nộp báo cáo ' + (tu === den ? 'ngày ' + ngayVN(tu) : `từ ${ngayVN(tu)} đến ${ngayVN(den)}`);
     $('td-khoa').replaceChildren();
+    $('tin-copy').textContent = '';
     const kq = await taiPhieu(TOAN_VIEN, tu, den, $('td-tin'));
     if (!kq) return;
     if (tu === den) { veTienDo(kq.data, tu); if (kq.thieu.length) $('td-tin').textContent = `Đã nộp ${kq.data.length}/${Object.keys(KHOA_BC).length} khoa.`; }
@@ -354,7 +357,83 @@ async function chayTong(viec, nhieu) {
     if (viec === 'xem') return;
     if (!kq.data.length) return alert('Chưa có khoa nào nộp báo cáo trong thời gian này nên không có số liệu để xuất.');
     if (kq.thieu.length && !confirm('Còn thiếu báo cáo:\n' + kq.thieu.slice(0, 10).join('\n') + (kq.thieu.length > 10 ? '\n...' : '') + '\n\nVẫn xuất?')) return;
-    if (viec === 'excel') xuatExcel(); else window.print();
+    if (viec === 'excel') xuatExcel(); else if (viec === 'copy') await copySoLieu(tu); else window.print();
+}
+
+// ---------- ĐIỀN LÊN PHẦN MỀM BÁO CÁO (trang khác, dùng nút trên thanh dấu trang) ----------
+async function copySoLieu(ngay) {
+    const p = docPhieu(), tin = $('tin-copy'), lech = [];
+    // Phần mềm tự tính (7.1) = (1) + (3) - (4.2) - (5.1) - (6.1): báo trước nếu số các khoa nhập không khớp
+    DONG.forEach(d => { const v = p.SoLieu[d.stt], t = v[0] + v[3] - v[5] - v[6] - v[8]; if (t !== v[COT_HIENCO]) lech.push(`${d.ten}: các khoa nhập BN hiện có ${v[COT_HIENCO]}, phần mềm sẽ tính ra ${t}`); });
+    const chuoi = 'BCTET' + JSON.stringify({ ngay: ngayVN(ngay), d1: p.SoLieu[1], d5: p.SoLieu[5], cs: p.ChiSo });
+    try { await navigator.clipboard.writeText(chuoi); } catch (e) { prompt('Trình duyệt không cho tự copy. Nhấn Ctrl + C để copy:', chuoi); }
+    tin.className = 'mt-3 text-sm font-bold whitespace-pre-line ' + (lech.length ? 'text-red-600' : 'text-emerald-700');
+    tin.textContent = `✔ Đã copy số liệu toàn viện ngày ${ngayVN(ngay)}.` + (lech.length ? '\n⚠ Số chưa khớp, nên kiểm tra trước khi gửi:\n' + lech.join('\n') : '');
+}
+
+// Hàm này được đóng gói thành dấu trang và chạy TRÊN trang phần mềm báo cáo: không dùng biến/hàm bên ngoài, không dùng chú thích //
+async function dienPhanMem() {
+    const cho = ms => new Promise(r => setTimeout(r, ms));
+    const gon = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+    const MA = ['1', '2.1', '2.2', '3', '4.1', '4.2', '5.1', '5.2', '6.1', '6.2', '7.1', '7.2'];
+    let t = '';
+    try { t = await navigator.clipboard.readText(); } catch (e) { t = ''; }
+    if (!t.trim().startsWith('BCTET')) t = prompt('Dán số liệu đã copy từ trang Báo cáo nhanh Tết (Ctrl + V):') || '';
+    let d;
+    try { d = JSON.parse(t.trim().replace(/^BCTET/, '')); if (d.d1.length !== 12 || d.d5.length !== 12 || !d.cs) throw 0; } catch (e) { alert('Chưa có số liệu. Vào trang Báo cáo nhanh Tết, bấm "Copy số liệu 1 ngày" trước.'); return; }
+    const hang = [...document.querySelectorAll('tr')].filter(r => r.querySelector('input[aria-label*="(2.1)"]'));
+    if (!hang.length) { alert('Không thấy bảng "Bệnh nhân vào - ra trong 24 giờ" trên trang này. Hãy mở đúng phiếu báo cáo rồi bấm lại.'); return; }
+    if (hang.every(r => [...r.querySelectorAll('input')].every(o => o.disabled))) { alert('Phiếu đang bị khóa, chưa nhập được. Hãy mở phiếu ở chế độ nhập / sửa rồi bấm lại.'); return; }
+    if (!confirm('Điền số liệu TOÀN VIỆN ngày ' + d.ngay + ' vào phiếu đang mở?\nHãy chắc chắn phiếu đang mở đúng ngày này.')) return;
+    const loi = [];
+    let dem = 0;
+    const ghi = (o, v, ten) => {
+        if (!o || o.disabled || o.readOnly) { loi.push(ten + ': ' + v); return; }
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(o, String(v));
+        ['input', 'change', 'blur'].forEach(k => o.dispatchEvent(new Event(k, { bubbles: true })));
+        o.style.outline = '2px solid #16a34a';
+        dem++;
+    };
+    const daCo = new Set();
+    for (const r of hang) {
+        const nhan = gon(r.querySelector('input[aria-label*="(2.1)"]').getAttribute('aria-label')), tich = r.querySelector('input[type=checkbox]');
+        const ten = nhan.split(':')[0];
+        const v = ten === 'tai nan giao thong' ? d.d1 : ten === 'con lai' ? d.d5 : null;
+        if (v) daCo.add(ten);
+        const trong = !v || v.every(x => !x);
+        if (tich && tich.checked !== trong) {
+            if (tich.disabled) loi.push('Ô tích "không có ca nào" - ' + ten);
+            else { tich.click(); await cho(200); }
+        }
+        if (trong) { if (tich && tich.checked) { tich.style.outline = '2px solid #16a34a'; continue; } if (!v && tich) continue; }
+        const so = v || MA.map(() => 0);
+        for (let i = 0; i < 12; i++) {
+            if (MA[i] === '7.1') continue;
+            ghi([...r.querySelectorAll('input[aria-label]')].find(o => o.getAttribute('aria-label').trim().endsWith('(' + MA[i] + ')')), so[i], ten + ' (' + MA[i] + ')');
+        }
+        await cho(200);
+        const o71 = [...r.querySelectorAll('td[data-label]')].find(o => o.dataset.label.includes('(7.1)'));
+        if (o71 && o71.textContent.trim() !== String(so[10])) loi.push(ten + ' - BN hiện có (7.1): phần mềm tính ' + o71.textContent.trim() + ', các khoa nhập ' + so[10]);
+    }
+    ['tai nan giao thong', 'con lai'].forEach(k => { if (!daCo.has(k)) loi.push('Không thấy dòng "' + k + '"'); });
+    const cs = [['phauThuat', 'so ca phau thuat'], ['ptCapCuu', 'trong do phau thuat cap cuu'], ['tongSinh', 'tong so tre sinh'], ['sinhMo', 'trong do so tre sinh mo'], ['mauDuTru', 'tong luong mau du tru'], ['xeCuuThuong', 'so luot xe cuu thuong']];
+    const cacO = [...document.querySelectorAll('input')].filter(o => ['number', 'text', 'tel'].includes(o.type) && !hang.some(r => r.contains(o)));
+    const nhanO = [...document.querySelectorAll('td,th,label,span,div,p,dt')].filter(e => !e.querySelector('input,td,div,p'));
+    const khop = (e, k) => gon(e).replace(/[,:*]/g, '').replace(/\s+/g, ' ').startsWith(k);
+    const daDung = new Set();
+    for (const [id, k] of cs) {
+        let o = cacO.find(x => khop(x.getAttribute('aria-label'), k));
+        if (!o) {
+            const e = nhanO.find(x => khop(x.textContent, k));
+            const sau = e && cacO.find(x => e.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING);
+            const chen = sau && cs.some(c => c[1] !== k && nhanO.some(x => khop(x.textContent, c[1]) && (e.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING) && (sau.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_PRECEDING)));
+            if (sau && !chen) o = sau;
+        }
+        if (o && daDung.has(o)) o = null;
+        if (o) daDung.add(o);
+        ghi(o, d.cs[id] || 0, 'Mục 2 - ' + k);
+    }
+    alert('Đã điền ' + dem + ' ô (viền xanh), số liệu ngày ' + d.ngay + '.\n' + (loi.length ? '\nCẦN TỰ KIỂM TRA:\n- ' + loi.join('\n- ') + '\n' : '') + '\nChưa lưu gì cả: hãy xem lại rồi tự bấm lưu / gửi.');
 }
 
 async function luuSua() {

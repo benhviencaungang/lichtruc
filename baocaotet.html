@@ -297,6 +297,20 @@
                 </div>
             </div>
             <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="font-black text-sm text-slate-800 mb-3">Điền lên phần mềm báo cáo</h3>
+                <div class="flex flex-wrap items-center gap-3">
+                    <button onclick="chayTong('copy', false)" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-3 rounded-xl font-black text-xs uppercase"><i class="fa-solid fa-copy mr-1.5"></i> Copy số liệu 1 ngày</button>
+                    <a id="nut-dien" href="#" title="Kéo nút này lên thanh dấu trang" class="cursor-move bg-amber-100 border-2 border-dashed border-amber-500 text-amber-900 px-5 py-2.5 rounded-xl font-black text-xs">Điền báo cáo Tết</a>
+                </div>
+                <p id="tin-copy" class="mt-3 text-sm font-bold"></p>
+                <ol class="mt-2 text-xs text-slate-600 list-decimal pl-5 space-y-1">
+                    <li><b>Làm 1 lần:</b> nhấn Ctrl + Shift + B để hiện thanh dấu trang, rồi kéo nút vàng "Điền báo cáo Tết" lên đó.</li>
+                    <li><b>Mỗi ngày:</b> chọn ngày ở ô "Tổng hợp toàn viện 1 ngày", bấm "Copy số liệu 1 ngày".</li>
+                    <li>Mở phần mềm báo cáo đúng ngày, để phiếu ở chế độ nhập, rồi bấm "Điền báo cáo Tết" trên thanh dấu trang.</li>
+                    <li>Kiểm tra lại các ô viền xanh rồi tự bấm lưu / gửi.</li>
+                </ol>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
                 <h3 id="td-tieu-de" class="font-black text-sm text-slate-800 mb-3">Tiến độ nộp báo cáo</h3>
                 <div id="td-khoa" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-2"></div>
                 <div id="td-tin" class="text-sm font-bold"></div>
@@ -402,7 +416,7 @@
         </div>
     </main>
 
-    <script src="baocaotet.js?v=20261229-4"></script>
+    <script src="baocaotet.js?v=20261229-5"></script>
     <!-- TẾT 2027 (mẫu A): tự chạy 01/01 – 20/02/2027, ngoài thời gian đó không làm gì. Bỏ: xóa dòng này + file tet.js -->
     <script src="tet.js?v=20261229-1" defer></script>
 </body>
