@@ -1,7 +1,8 @@
 // ============================================================================
 //  baocaotet.js - Báo cáo nhanh 24h (baocaotet.html)
 //  Đăng nhập: tài khoản Lịch trực (auth-shared.js). Lưu: bảng Supabase "BaoCaoTet".
-//  Khoa chỉ gửi/xem báo cáo của khoa mình; Admin KHTH xem tổng, sửa, xóa.
+//  Khoa gửi trước 06:35, sửa lại được trước 07:00. Admin KHTH duyệt, chốt ngày; chốt rồi thì không sửa được.
+//  Giờ và quyền do máy chủ kiểm soát (trigger bct_ghi_vet trong baocaotet.sql), trang này chỉ hiển thị.
 // ============================================================================
 'use strict';
 
@@ -27,6 +28,11 @@ const MA_BGD = ['BGD', 'BANGIAMDOC'];
 const $ = id => document.getElementById(id);
 let nguoiDung = null, laAdmin = false, dsKhoa = [];
 let nhanVien = [];   // nhân viên các khoa được phép + Ban Giám đốc (chỉ Admin): để chọn lãnh đạo
+const HAN_GUI = '06:35', HAN_SUA = '07:00';   // đổi HAN_SUA thì đổi cả trong baocaotet.sql
+let banGui = null;      // báo cáo đã gửi của khoa + ngày đang mở ở màn Lập báo cáo
+let chotNhap = null;    // thông tin chốt của ngày đang mở ở màn Lập báo cáo
+let coDuyet = true;     // false: máy chủ chưa chạy bản SQL có duyệt / chốt
+let bnCuTuDong = false, kyTong = '';
 let man = 'nhap', khoaNhap = '', nhap = null, dangXem = null, homNay = '', luotTai = 0;
 
 // ---------- Ngày ----------
@@ -35,6 +41,10 @@ const ngayMay = (d = new Date()) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-
 const tachNgay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const congNgay = (s, n) => { const d = tachNgay(s); d.setDate(d.getDate() + n); return ngayMay(d); };
 const ngayVN = s => s.split('-').reverse().join('/');
+const hanLuc = (ngay, gio) => new Date(`${ngay}T${gio}:00+07:00`).getTime();
+const gioVN = ts => { const d = new Date(new Date(ts).getTime() + 7 * 3600000).toISOString(); return `${d.slice(11, 16)} ngày ${d.slice(8, 10)}/${d.slice(5, 7)}`; };
+const guiTre = b => new Date(b.NgayTao).getTime() >= hanLuc(b.NgayBaoCao, HAN_GUI);
+const conLai = ms => { const p = Math.ceil(ms / 60000), g = Math.floor(p / 60); return g >= 24 ? `${Math.floor(g / 24)} ngày ${g % 24} giờ` : g ? `${g} giờ ${p % 60} phút` : `${p} phút`; };
 const so = v => Math.max(0, parseInt(v, 10) || 0);
 const oBang = (stt, c) => document.querySelector(`#than-bang input[data-dong="${stt}"][data-cot="${c}"]`);
 
@@ -46,6 +56,7 @@ function loiDeHieu(e) {
     if (e && (e.code === 'PGRST205' || e.code === '42P01')) return 'Chưa tạo bảng lưu dữ liệu. CNTT cần chạy file baocaotet.sql trên Supabase.';
     if (e && e.code === '42501') return 'Tài khoản không có quyền thực hiện việc này.';
     if (/fetch|network/i.test(m)) return 'Mất kết nối mạng, vui lòng thử lại.';
+    if (e && (e.code === 'PGRST202' || e.code === 'PGRST204')) return 'Máy chủ chưa có phần duyệt / chốt. CNTT cần chạy lại file baocaotet.sql.';
     return m || 'Lỗi không xác định.';
 }
 
@@ -55,7 +66,7 @@ function dungBang() {
     $('than-bang').innerHTML = DONG.map(d => `<tr><td class="${vien} font-bold text-slate-400 print:text-black">${d.stt}</td><td class="${vien} text-left px-3 font-bold text-[11px]">${d.ten}</td>` +
         COT.map((_, c) => `<td class="${vien} p-0"><input type="number" min="0" inputmode="numeric" aria-label="${d.ten} - ${COT[c]}" data-dong="${d.stt}" data-cot="${c}" value="0" class="input-focus w-full text-center font-bold text-[12px] py-2 outline-none"></td>`).join('') + '</tr>').join('');
     $('chan-bang').innerHTML = `<tr><td class="${vien}">-</td><td class="${vien} text-left px-3 text-[11px]">TỔNG CỘNG</td>${COT.map((_, c) => `<td class="${vien}" data-tong="${c}">0</td>`).join('')}</tr>`;
-    const dongCS = s => `<tr class="border-b border-slate-200 print:border-black"><td class="w-10 text-center font-bold text-slate-400 border-r print:text-black">${s.stt || ''}</td><td class="text-left px-3 ${s.con ? 'indent-item text-[11px]' : 'font-bold text-[11px]'}">${s.ten}</td><td class="w-28 p-0 border-l"><input type="number" min="0" inputmode="numeric" aria-label="${s.ten}" id="cs-${s.id}" value="0" class="input-focus w-full text-right font-black text-blue-700 outline-none p-2 text-[12px] print:text-black"></td></tr>`;
+    const dongCS = s => `<tr class="border-b border-slate-200 print:border-black"><td class="w-10 text-center font-bold text-slate-400 border-r print:text-black">${s.stt || ''}</td><td class="text-left px-3 ${s.con ? 'indent-item text-[11px]' : 'font-bold text-[11px]'}">${s.ten}</td><td class="w-28 p-0 border-l"><input type="number" min="0" inputmode="numeric" aria-label="${s.ten}" id="cs-${s.id}" value="0" class="input-focus w-full text-right font-black text-medical-700 outline-none p-2 text-[12px] print:text-black"></td></tr>`;
     $('chi-so-trai').innerHTML = CHI_SO.filter(s => s.trai).map(dongCS).join('');
     $('chi-so-phai').innerHTML = CHI_SO.filter(s => !s.trai).map(dongCS).join('');
     document.querySelectorAll('#phieu input[type=number]').forEach(o => {
@@ -102,7 +113,10 @@ async function khoiTao() {
     $('thong-bao').classList.add('hidden');
     $('man-chinh').classList.remove('hidden');
     chuyenMan(laAdmin ? 'tong' : 'nhap');
+    lucide.createIcons();
     setInterval(sangNgayMoi, 60000);
+    setInterval(() => { if (man === 'nhap') capNhatTrangThai(); }, 10000);
+    setInterval(tuLamMoi, 60000);
 }
 
 // ---------- Danh sách chọn lãnh đạo ----------
@@ -140,7 +154,27 @@ function sangNgayMoi() {
     if (man === 'nhap') nhap = docPhieu();
     if (nhap.NgayBaoCao !== cu || daNhap(nhap)) return;
     nhap = phieuTrong(moi, khoaNhap);
+    banGui = null;
     if (man === 'nhap') { ghiPhieu(nhap, false); taiBNCu(); }
+}
+
+// Mỗi phút xem có gì mới (khoa vừa gửi, CNTT vừa duyệt / chốt) mà không đụng tới số đang nhập
+async function tuLamMoi() {
+    if (document.hidden) return;
+    if (man === 'nhap') return taiBNCu(true);
+    if (man !== 'tong' || !dangXem && !kyTong) return;
+    const ngay = $('t-ngay').value;
+    if (dangXem && (dangXem.tu !== ngay || dangXem.den !== ngay)) return;
+    const [{ data }, chot] = await Promise.all([_supabase.from('BaoCaoTet').select('*').eq('NgayBaoCao', ngay), taiChot(ngay)]);
+    if (data && man === 'tong' && $('t-ngay').value === ngay && kyCua(data, chot) !== kyTong) chayTong('xem', false);
+}
+const kyCua = (ds, chot) => JSON.stringify([ds.map(r => [r.Id, r.NgaySua, r.NgayDuyet]).sort(), !!chot]);
+
+async function taiChot(ngay) {
+    const { data, error } = await _supabase.from('BaoCaoTet_Chot').select('*').eq('NgayBaoCao', ngay);
+    if (error) { if (error.code === 'PGRST205' || error.code === '42P01') coDuyet = false; return null; }
+    coDuyet = true;
+    return data[0] || null;
 }
 
 // ---------- Phiếu <-> màn hình ----------
@@ -205,12 +239,13 @@ function chuyenMan(m) {
     if (m !== 'nhap' && man === 'nhap' && $('ngay').value) nhap = docPhieu();
     man = m;
     const nhapLieu = m === 'nhap';
-    ['nhap', 'xem', 'tong'].forEach(x => { $('nav-' + x).classList.toggle('bg-indigo-700', x === m); $('nav-' + x).classList.toggle('border-b-2', x === m); });
+    ['nhap', 'xem', 'tong'].forEach(x => { $('nav-' + x).classList.toggle('dang-chon', x === m); });
     $('loc-xem').classList.toggle('hidden', m !== 'xem');
     $('loc-tong').classList.toggle('hidden', m !== 'tong');
     $('khung-ten').classList.toggle('hidden', m === 'tong');
     $('khung-nut').classList.toggle('hidden', m === 'tong');
     $('so-bc').textContent = '';
+    $('khung-quy-dinh').classList.toggle('hidden', !nhapLieu);
     $('khung-ngay').classList.toggle('hidden', !nhapLieu);
     $('khung-sdt').classList.remove('hidden');
     ['nguoi-lap', 'sdt'].forEach(id => { $(id).readOnly = false; }); $('lanh-dao').disabled = false;
@@ -224,27 +259,68 @@ function chuyenMan(m) {
 }
 
 function doiKhoa(k) {
-    if (daNhap(docPhieu()) && !confirm('Đổi khoa sẽ xóa số liệu đang nhập. Tiếp tục?')) { $('chon-khoa').value = khoaNhap; return; }
-    khoaNhap = k; nhap = phieuTrong($('ngay').value || homNay, k);
+    if (!banGui && daNhap(docPhieu()) && !confirm('Đổi khoa sẽ xóa số liệu đang nhập. Tiếp tục?')) { $('chon-khoa').value = khoaNhap; return; }
+    khoaNhap = k; banGui = null; nhap = phieuTrong($('ngay').value || homNay, k);
     ghiPhieu(nhap, false); taiBNCu();
 }
 function doiNgay() { if (!$('ngay').value) $('ngay').value = homNay; taiBNCu(); }
 
 // ---------- NHẬP ----------
-// Lấy BN hiện có của hôm trước làm BN cũ, đồng thời xem ngày này đã gửi chưa
-async function taiBNCu() {
+// Lấy BN hiện có của hôm trước làm BN cũ, báo cáo đã gửi (nếu có) và tình trạng chốt của ngày đang mở
+async function taiBNCu(ngam) {
     const luot = ++luotTai, ngay = $('ngay').value, khoa = khoaNhap, truoc = congNgay(ngay, -1), tin = $('tin-bncu');
-    ghiTieuDe(KHOA_BC[khoa], ngay, ngay);
-    tin.textContent = 'Đang tìm BN cũ...'; $('btn-gui').disabled = true;
-    const { data, error } = await _supabase.from('BaoCaoTet').select('NgayBaoCao,SoLieu,NguoiLap').eq('MaKhoa', khoa).in('NgayBaoCao', [truoc, ngay]);
+    if (!ngam) { ghiTieuDe(KHOA_BC[khoa], ngay, ngay); tin.textContent = 'Đang tìm BN cũ...'; $('btn-gui').disabled = true; }
+    const [{ data, error }, chot] = await Promise.all([
+        _supabase.from('BaoCaoTet').select('*').eq('MaKhoa', khoa).in('NgayBaoCao', [truoc, ngay]), taiChot(ngay)]);
     if (luot !== luotTai || man !== 'nhap') return;
-    if (error) { tin.textContent = '⚠ ' + loiDeHieu(error); return; }
-    const cu = data.find(r => r.NgayBaoCao === truoc), daGui = data.find(r => r.NgayBaoCao === ngay);
-    DONG.forEach(d => { const o = oBang(d.stt, COT_BNCU); if (cu) o.value = so(cu.SoLieu[d.stt][COT_HIENCO]); else if (o.readOnly) o.value = 0; khoaO(o, !!cu); });
+    if (error) { if (!ngam) tin.textContent = '⚠ ' + loiDeHieu(error); return; }
+    const cu = data.find(r => r.NgayBaoCao === truoc), gui = data.find(r => r.NgayBaoCao === ngay) || null;
+    // Chỉ nạp lại phiếu khi báo cáo trên máy chủ khác bản đang mở, để không mất số đang sửa dở
+    if (gui && (!banGui || banGui.Id !== gui.Id || banGui.NgaySua !== gui.NgaySua)) ghiPhieu(gui, false);
+    else if (!gui && banGui) ghiPhieu(phieuTrong(ngay, khoa), false);
+    banGui = gui; chotNhap = chot;
+
+    let lech = false;
+    const duocSua = duocSuaNhap();
+    if (!gui || duocSua) DONG.forEach(d => {
+        const o = oBang(d.stt, COT_BNCU);
+        if (cu) { const v = so(cu.SoLieu[d.stt][COT_HIENCO]); if (gui && so(gui.SoLieu[d.stt][COT_BNCU]) !== v) lech = true; o.value = v; }
+        else if (bnCuTuDong && !gui) o.value = 0;
+    });
+    bnCuTuDong = !!cu;
     tinhTong();
-    tin.textContent = daGui ? `✔ Khoa đã gửi báo cáo ngày ${ngayVN(ngay)} (${daGui.NguoiLap}). Cần sửa: liên hệ Admin KHTH.`
-        : cu ? `✔ Đã lấy BN cũ từ báo cáo ngày ${ngayVN(truoc)}` : `Ngày ${ngayVN(truoc)} chưa báo cáo, vui lòng tự nhập BN cũ.`;
-    $('btn-gui').disabled = !!daGui;
+    tin.textContent = lech ? `⚠ BN hiện có ngày ${ngayVN(truoc)} đã được sửa, BN cũ đổi theo. Bấm "Gửi lại" để lưu.`
+        : cu ? `✔ BN cũ lấy từ báo cáo ngày ${ngayVN(truoc)}` : `Ngày ${ngayVN(truoc)} chưa báo cáo, vui lòng tự nhập BN cũ.`;
+    capNhatTrangThai();
+}
+
+const duocSuaNhap = () => !chotNhap && (!banGui || (coDuyet && (laAdmin || Date.now() < hanLuc($('ngay').value, HAN_SUA))));
+
+// Nhãn trạng thái, đếm ngược và khóa / mở phiếu theo quy định
+function capNhatTrangThai() {
+    const ngay = $('ngay').value, gio = Date.now(), hGui = hanLuc(ngay, HAN_GUI), hSua = hanLuc(ngay, HAN_SUA), duoc = duocSuaNhap();
+    let nhan, mau, mota;
+    if (chotNhap) {
+        nhan = 'Đã chốt'; mau = 'bg-slate-700 text-white';
+        mota = `CNTT (KHTH) đã chốt ngày ${ngayVN(ngay)} lúc ${gioVN(chotNhap.NgayChot)}. ` + (banGui ? 'Báo cáo không sửa được nữa.' : 'Khoa chưa gửi báo cáo ngày này, liên hệ CNTT (KHTH).');
+    } else if (!banGui) {
+        const tre = gio >= hGui;
+        nhan = tre ? 'Quá hạn gửi' : 'Chưa gửi'; mau = tre ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-900';
+        mota = tre ? `Đã quá ${HAN_GUI} ngày ${ngayVN(ngay)}. Vẫn gửi được nhưng sẽ bị ghi nhận là trễ, hãy gửi ngay.` : `Còn ${conLai(hGui - gio)} đến hạn gửi (${HAN_GUI} ngày ${ngayVN(ngay)}).`;
+    } else {
+        const duyet = !!banGui.NgayDuyet;
+        nhan = duyet ? 'Đã duyệt' : coDuyet ? 'Đã gửi, chờ duyệt' : 'Đã gửi'; mau = duyet ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800';
+        mota = `${banGui.NguoiLap} gửi lúc ${gioVN(banGui.NgayTao)}${guiTre(banGui) ? ' (trễ)' : ''}${banGui.NgaySua ? `, sửa lúc ${gioVN(banGui.NgaySua)}` : ''}. ` +
+            (laAdmin && coDuyet ? 'Admin KHTH sửa được đến khi chốt ngày.' : duoc ? `Còn sửa được ${conLai(hSua - gio)} (đến ${HAN_SUA}).` : 'Đã hết giờ sửa. Cần sửa: liên hệ CNTT (KHTH).');
+    }
+    $('tt-nhan').className = 'px-3 py-1 rounded-full text-sm font-bold ' + mau; $('tt-nhan').textContent = nhan;
+    $('tt-mota').textContent = mota;
+    DONG.forEach(d => COT.forEach((_, c) => khoaO(oBang(d.stt, c), !duoc || (c === COT_BNCU && bnCuTuDong))));
+    CHI_SO.forEach(s => khoaO($('cs-' + s.id), !duoc || !!s.tuTinh));
+    ['nguoi-lap', 'sdt'].forEach(id => { $(id).readOnly = !duoc; }); $('lanh-dao').disabled = !duoc;
+    $('chu-gui').textContent = banGui ? 'Gửi lại lên CNTT (KHTH)' : 'Gửi lên CNTT (KHTH)';
+    $('btn-gui').disabled = !duoc;
+    $('btn-gui').classList.toggle('hidden', !duoc);
 }
 
 async function guiBaoCao() {
@@ -252,17 +328,19 @@ async function guiBaoCao() {
     if (!p.NguoiLap || !p.LanhDao) return alert('Vui lòng nhập Người lập và chọn Lãnh đạo trực!');
     if (!p.SoDienThoai) return alert('Vui lòng nhập Số điện thoại liên hệ!');
     if (p.NgayBaoCao > homNay && !confirm(`Ngày báo cáo ${ngayVN(p.NgayBaoCao)} chưa tới. Vẫn gửi?`)) return;
-    if (!confirm(`Gửi báo cáo khoa ${KHOA_BC[p.MaKhoa]} ngày ${ngayVN(p.NgayBaoCao)}?\nGửi xong chỉ Admin KHTH mới sửa được.`)) return;
+    if (!confirm(`${banGui ? 'Gửi lại' : 'Gửi'} báo cáo khoa ${KHOA_BC[p.MaKhoa]} ngày ${ngayVN(p.NgayBaoCao)} lên CNTT (KHTH)?`)) return;
     $('btn-gui').disabled = true;
+    const { NgayBaoCao, MaKhoa, ...sua } = p, bang = _supabase.from('BaoCaoTet');
     // .select() để chắc chắn máy chủ đã lưu rồi mới báo thành công
-    let kq; try { kq = await _supabase.from('BaoCaoTet').insert(p).select('Id').single(); } catch (e) { kq = { error: e }; }
-    if (kq.error) {
+    let kq; try { kq = await (banGui ? bang.update(sua).eq('Id', banGui.Id).select('Id') : bang.insert(p).select('Id')); } catch (e) { kq = { error: e }; }
+    if (kq.error || !kq.data.length) {
+        if (kq.error && kq.error.code === '23505') alert('Khoa đã có người gửi báo cáo ngày này rồi. Trang sẽ mở báo cáo đã gửi.');
+        else alert('CHƯA GỬI ĐƯỢC: ' + (kq.error ? loiDeHieu(kq.error) : 'không có quyền sửa hoặc báo cáo đã bị xóa.'));
         $('btn-gui').disabled = false;
-        if (kq.error.code === '23505') { alert('Khoa đã gửi báo cáo ngày này rồi. Cần sửa: liên hệ Admin KHTH.'); return taiBNCu(); }
-        return alert('CHƯA LƯU ĐƯỢC: ' + loiDeHieu(kq.error));
+        return taiBNCu(true);
     }
-    alert('Đã lưu báo cáo thành công!');
-    nhap = p; taiBNCu();
+    alert('Đã gửi lên CNTT (KHTH) thành công!');
+    banGui = null; taiBNCu();
 }
 
 // ---------- XEM LẠI ----------
@@ -287,7 +365,7 @@ async function taiPhieu(khoa, tu, den, tin) {
     tin.className = 'mt-3 text-sm font-bold text-slate-500'; tin.textContent = 'Đang tải...';
     let q = _supabase.from('BaoCaoTet').select('*').gte('NgayBaoCao', tu).lte('NgayBaoCao', den).order('NgayBaoCao').limit(1000);
     if (khoa !== TOAN_VIEN) q = q.eq('MaKhoa', khoa);
-    const { data, error } = await q;
+    const [{ data, error }, chot] = await Promise.all([q, tu === den ? taiChot(tu) : null]);
     if (luot !== luotTai || man !== manLuc) return null;
     if (error) { tin.className = 'mt-3 text-sm font-bold text-red-600'; tin.textContent = '⚠ ' + loiDeHieu(error); return null; }
 
@@ -299,18 +377,19 @@ async function taiPhieu(khoa, tu, den, tin) {
     }
     tin.className = 'mt-3 text-sm font-bold whitespace-pre-line ' + (thieu.length ? 'text-red-600' : 'text-emerald-700');
     tin.textContent = thieu.length ? 'Chưa có báo cáo:\n' + thieu.join('\n') : '✔ Đã có đủ báo cáo.';
-    if (!data.length) return { data, thieu };
+    if (!data.length) return { data, thieu, chot };
 
     const mot = khoa !== TOAN_VIEN && tu === den, p = mot ? data[0] : congBaoCao(data, tu, den);
     dangXem = { khoa, tu, den, id: mot ? data[0].Id : null };
     $('phieu').classList.remove('hidden');
-    const suaDuoc = mot && laAdmin;
+    const suaDuoc = mot && laAdmin && !chot;
+    if (mot) tin.textContent = `✔ ${data[0].NguoiLap} gửi lúc ${gioVN(data[0].NgayTao)}${guiTre(data[0]) ? ' (trễ)' : ''}. ` + (chot ? 'Ngày này đã chốt, không sửa được.' : data[0].NgayDuyet ? 'Đã duyệt.' : coDuyet ? 'Đang chờ duyệt.' : '');
     ghiPhieu(p, !suaDuoc);
     $('khung-sdt').classList.toggle('hidden', !mot);
-    ['nguoi-lap', 'sdt'].forEach(id => { $(id).readOnly = mot && !laAdmin; }); $('lanh-dao').disabled = mot && !laAdmin;
+    ['nguoi-lap', 'sdt'].forEach(id => { $(id).readOnly = mot && !suaDuoc; }); $('lanh-dao').disabled = mot && !suaDuoc;
     $('btn-sua').classList.toggle('hidden', !suaDuoc); $('btn-xoa').classList.toggle('hidden', !suaDuoc);
     ghiTieuDe(khoa === TOAN_VIEN ? 'TOÀN VIỆN' : KHOA_BC[khoa], tu, den);
-    return { data, thieu };
+    return { data, thieu, chot };
 }
 
 function ngayHopLe(tu, den) {
@@ -331,31 +410,77 @@ function doiNguoiKy() {
     capNhatChuKy();
 }
 
-// Ô trạng thái từng khoa (khi xem 1 ngày); bấm vào để mở, sửa hoặc xóa báo cáo của khoa đó
-function veTienDo(data, ngay) {
+// Thẻ từng khoa (khi xem 1 ngày): trạng thái, giờ gửi, nút Duyệt / Xem
+function veTienDo(data, ngay, chot) {
+    const tao = (the, lop, chu) => { const o = document.createElement(the); o.className = lop; if (chu) o.textContent = chu; return o; };
     $('td-khoa').replaceChildren(...Object.keys(KHOA_BC).map(k => {
-        const r = data.find(x => x.MaKhoa === k), o = document.createElement('button'), ten = document.createElement('div'), ct = document.createElement('div');
-        o.className = 'text-left p-3 rounded-xl border-2 ' + (r ? 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100' : 'bg-red-50 border-red-200 text-red-700');
-        ten.className = 'font-black text-sm'; ten.textContent = (r ? '✔ ' : '✘ ') + KHOA_BC[k];
-        ct.className = 'text-[11px] font-medium'; ct.textContent = r ? `${r.NguoiLap} - ${r.SoDienThoai}` : 'Chưa nộp';
-        o.append(ten, ct); o.disabled = !r;
-        o.onclick = () => { $('x-khoa').value = k; $('x-tu').value = $('x-den').value = ngay; chuyenMan('xem'); };
-        return o;
+        const r = data.find(x => x.MaKhoa === k), tre = !r && Date.now() >= hanLuc(ngay, HAN_GUI);
+        const [nhan, mau] = !r ? [tre ? 'Quá hạn' : 'Chưa gửi', tre ? 'bg-red-100 text-red-800' : 'bg-slate-200 text-slate-700'] : r.NgayDuyet ? ['Đã duyệt', 'bg-emerald-100 text-emerald-800'] : ['Chờ duyệt', 'bg-amber-100 text-amber-900'];
+        const the = tao('div', 'rounded-lg border border-slate-200 p-3 flex flex-col gap-2 ' + (r ? 'bg-white' : 'bg-slate-50')), dau = tao('div', 'flex justify-between items-center gap-2');
+        dau.append(tao('span', 'font-bold text-slate-800', KHOA_BC[k]), tao('span', 'px-2 py-0.5 rounded-full text-xs font-bold ' + mau, nhan));
+        the.append(dau);
+        if (!r) return the;
+        the.append(tao('p', 'text-xs text-slate-600', `${r.NguoiLap} - ${r.SoDienThoai}`), tao('p', 'text-xs ' + (guiTre(r) ? 'text-red-700 font-bold' : 'text-slate-600'), `Gửi ${gioVN(r.NgayTao)}${guiTre(r) ? ' - TRỄ' : ''}${r.NgaySua ? `, sửa ${gioVN(r.NgaySua)}` : ''}`));
+        const nut = tao('div', 'flex gap-2 mt-auto'), xem = tao('button', 'flex-1 px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50', chot ? 'Xem' : 'Xem / sửa');
+        xem.onclick = () => { $('x-khoa').value = k; $('x-tu').value = $('x-den').value = ngay; chuyenMan('xem'); };
+        nut.append(xem);
+        if (coDuyet && !chot) {
+            const d = tao('button', 'flex-1 px-3 py-1.5 rounded-lg text-xs font-bold ' + (r.NgayDuyet ? 'border border-slate-300 text-slate-600 hover:bg-slate-50' : 'bg-medical-600 text-white hover:bg-medical-700'), r.NgayDuyet ? 'Bỏ duyệt' : 'Duyệt');
+            d.onclick = async () => { d.disabled = true; await goiHam('bct_duyet', { p_id: r.Id, p_duyet: !r.NgayDuyet }); chayTong('xem', false); };
+            nut.append(d);
+        }
+        the.append(nut);
+        return the;
     }));
+}
+
+async function goiHam(ten, thamSo) {
+    let kq; try { kq = await _supabase.rpc(ten, thamSo); } catch (e) { kq = { error: e }; }
+    if (kq.error) alert('CHƯA THỰC HIỆN ĐƯỢC: ' + loiDeHieu(kq.error));
+    return !kq.error;
+}
+
+let dsNgay = [], ngayDuyet = '';   // báo cáo của ngày đang hiện ở màn Duyệt & tổng hợp
+async function duyetHet() {
+    for (const r of dsNgay.filter(x => !x.NgayDuyet)) if (!await goiHam('bct_duyet', { p_id: r.Id, p_duyet: true })) break;
+    chayTong('xem', false);
+}
+
+async function chotNgay(chot) {
+    const ngay = ngayDuyet;
+    if (chot) {
+        const thieu = Object.keys(KHOA_BC).filter(k => !dsNgay.some(r => r.MaKhoa === k)).map(k => KHOA_BC[k]), cho = dsNgay.filter(r => !r.NgayDuyet).map(r => KHOA_BC[r.MaKhoa]);
+        if (!confirm(`Chốt ngày ${ngayVN(ngay)}?\nSau khi chốt, các khoa không gửi và không sửa được nữa.` + (thieu.length ? `\n\n⚠ CHƯA GỬI: ${thieu.join(', ')}` : '') + (cho.length ? `\n\nChưa duyệt, sẽ được duyệt luôn: ${cho.join(', ')}` : ''))) return;
+    } else if (!confirm(`Mở chốt ngày ${ngayVN(ngay)}?\nBáo cáo ngày này sẽ sửa được trở lại.`)) return;
+    await goiHam('bct_chot', { p_ngay: ngay, p_chot: chot });
+    chayTong('xem', false);
 }
 
 async function chayTong(viec, nhieu) {
     const tu = $(nhieu ? 't-tu' : 't-ngay').value, den = $(nhieu ? 't-den' : 't-ngay').value;
     if (!ngayHopLe(tu, den)) return;
-    $('td-tieu-de').textContent = 'Tiến độ nộp báo cáo ' + (tu === den ? 'ngày ' + ngayVN(tu) : `từ ${ngayVN(tu)} đến ${ngayVN(den)}`);
+    $('td-tieu-de').textContent = 'Báo cáo các khoa ' + (tu === den ? 'ngày ' + ngayVN(tu) : `từ ${ngayVN(tu)} đến ${ngayVN(den)}`);
     $('td-khoa').replaceChildren();
-    $('tin-copy').textContent = '';
+    $('tin-copy').textContent = $('td-chot').textContent = '';
+    ['btn-duyet-het', 'btn-chot', 'btn-mo-chot'].forEach(id => $(id).classList.add('hidden'));
+    kyTong = '';
     const kq = await taiPhieu(TOAN_VIEN, tu, den, $('td-tin'));
     if (!kq) return;
-    if (tu === den) { veTienDo(kq.data, tu); if (kq.thieu.length) $('td-tin').textContent = `Đã nộp ${kq.data.length}/${Object.keys(KHOA_BC).length} khoa.`; }
+    if (tu === den) {
+        dsNgay = kq.data; ngayDuyet = tu; kyTong = kyCua(kq.data, kq.chot);
+        veTienDo(kq.data, tu, kq.chot);
+        const cho = kq.data.filter(r => !r.NgayDuyet).length;
+        if (kq.thieu.length) $('td-tin').textContent = `Đã gửi ${kq.data.length}/${Object.keys(KHOA_BC).length} khoa.`;
+        $('td-chot').textContent = !coDuyet ? '⚠ Chưa dùng được duyệt / chốt: cần chạy lại file baocaotet.sql trên Supabase.'
+            : kq.chot ? `Đã chốt lúc ${gioVN(kq.chot.NgayChot)} bởi ${kq.chot.TenNguoiChot || 'Admin KHTH'}. Khoa không sửa được nữa.` : `Chưa chốt. ${cho ? cho + ' báo cáo chờ duyệt.' : 'Không có báo cáo chờ duyệt.'}`;
+        $('btn-duyet-het').classList.toggle('hidden', !coDuyet || !!kq.chot || !cho);
+        $('btn-chot').classList.toggle('hidden', !coDuyet || !!kq.chot || !kq.data.length);
+        $('btn-mo-chot').classList.toggle('hidden', !kq.chot);
+    }
     doiNguoiKy();
     if (viec === 'xem') return;
     if (!kq.data.length) return alert('Chưa có khoa nào nộp báo cáo trong thời gian này nên không có số liệu để xuất.');
+    if (viec === 'copy' && coDuyet && !kq.chot && !confirm('Ngày này CHƯA CHỐT, số liệu các khoa còn có thể thay đổi.\nVẫn copy?')) return;
     if (kq.thieu.length && !confirm('Còn thiếu báo cáo:\n' + kq.thieu.slice(0, 10).join('\n') + (kq.thieu.length > 10 ? '\n...' : '') + '\n\nVẫn xuất?')) return;
     if (viec === 'excel') xuatExcel(); else if (viec === 'copy') await copySoLieu(tu); else window.print();
 }
