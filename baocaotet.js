@@ -122,7 +122,7 @@ async function khoiTao() {
     ['x-tu', 'x-den', 't-ngay', 't-tu', 't-den'].forEach(id => { $(id).value = homNay; });
     if (laAdmin) $('t-lap').value = nguoiDung.HoTen || '';
     $('chon-khoa').value = khoaNhap;
-    nhap = phieuTrong(homNay, khoaNhap);
+    nhap = phieuTrong(ngayCanLap(), khoaNhap);
     $('thong-bao').classList.add('hidden');
     $('man-chinh').classList.remove('hidden');
     chuyenMan(laAdmin ? 'tong' : 'nhap');
@@ -159,15 +159,20 @@ function datLanhDao(o, ten) {
     o.value = ten;
 }
 
-// Để trang mở qua đêm: chỉ tự sang ngày mới khi đang để ngày "hôm nay" cũ và CHƯA nhập gì
+// Ngày cần lập báo cáo: trước 07:00 là hôm nay, từ 07:00 hôm nay đã tự chốt nên là ngày mai
+const ngayCanLap = () => Date.now() < hanLuc(ngayMay(), HAN_SUA) ? ngayMay() : congNgay(ngayMay(), 1);
+
+// Để trang mở qua đêm: sang ngày mới thì tự chuyển phiếu, trừ khi đang nhập dở
 function sangNgayMoi() {
     const moi = ngayMay();
     if (moi === homNay) return;
-    const cu = homNay; homNay = moi;
+    homNay = moi;
     if (man === 'nhap') nhap = docPhieu();
-    if (nhap.NgayBaoCao !== cu || daNhap(nhap)) return;
-    nhap = phieuTrong(moi, khoaNhap);
-    banGui = null;
+    if (nhap.NgayBaoCao >= ngayCanLap() || (daNhap(nhap) && !chotNhap)) return;
+    moNgay(ngayCanLap());
+}
+function moNgay(ngay) {
+    nhap = phieuTrong(ngay, khoaNhap); banGui = null; chotNhap = moNhap = null;
     if (man === 'nhap') { ghiPhieu(nhap, false); taiBNCu(); }
 }
 
@@ -340,6 +345,15 @@ function capNhatTrangThai() {
     DONG.forEach(d => COT.forEach((_, c) => khoaO(oBang(d.stt, c), !duoc || (c === COT_BNCU && bnCuTuDong))));
     CHI_SO.forEach(s => khoaO($('cs-' + s.id), !duoc || !!s.tuTinh));
     ['nguoi-lap', 'sdt'].forEach(id => { $(id).readOnly = !duoc; }); $('lanh-dao').disabled = !duoc; $('dien-bien').readOnly = !duoc;
+    // Báo khóa ngay cạnh bảng số liệu, kèm nút sang ngày cần lập
+    $('bao-khoa').classList.toggle('hidden', !chotNhap); $('tin-bncu').classList.toggle('hidden', !!chotNhap);
+    if (chotNhap) {
+        const can = ngayCanLap();
+        $('bao-khoa-chu').textContent = `Ngày ${ngayVN(ngay)} đã chốt nên không nhập được.`;
+        $('btn-sang-ngay').textContent = `Lập báo cáo ngày ${ngayVN(can)}`;
+        $('btn-sang-ngay').onclick = () => moNgay(can);
+        $('btn-sang-ngay').classList.toggle('hidden', can === ngay);
+    }
     $('chu-gui').textContent = banGui ? 'Gửi lại lên CNTT (KHTH)' : 'Gửi lên CNTT (KHTH)';
     $('btn-gui').disabled = !duoc;
     $('btn-gui').classList.toggle('hidden', !duoc);
@@ -349,7 +363,7 @@ async function guiBaoCao() {
     const p = docPhieu();
     if (!p.NguoiLap || !p.LanhDao) return alert('Vui lòng nhập Người lập và chọn Lãnh đạo trực!');
     if (!p.SoDienThoai) return alert('Vui lòng nhập Số điện thoại liên hệ!');
-    if (p.NgayBaoCao > homNay && !confirm(`Ngày báo cáo ${ngayVN(p.NgayBaoCao)} chưa tới. Vẫn gửi?`)) return;
+    if (p.NgayBaoCao > homNay && !confirm(`Báo cáo này tính số liệu đến 06 giờ sáng ${ngayVN(p.NgayBaoCao)}, hiện chưa tới giờ đó.\nVẫn gửi trước?`)) return;
     if (!confirm(`${banGui ? 'Gửi lại' : 'Gửi'} báo cáo khoa ${KHOA_BC[p.MaKhoa]} ngày ${ngayVN(p.NgayBaoCao)} lên CNTT (KHTH)?`)) return;
     $('btn-gui').disabled = true;
     const { NgayBaoCao, MaKhoa, ...sua } = p, bang = _supabase.from('BaoCaoTet');
