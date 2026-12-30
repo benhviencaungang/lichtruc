@@ -607,13 +607,25 @@ async function chayTong(viec, nhieu) {
 }
 
 // ---------- ĐIỀN LÊN PHẦN MỀM BÁO CÁO (trang khác, dùng nút trên thanh dấu trang) ----------
+const kipDeCopy = () => [['LANH_DAO_TRUC', 'k-ld'], ['NHAN_VIEN_TRUC_BAO_CAO', 'k-bc']].map(([vt, k]) => ({ vt, ten: $(k + '-ten').value.trim(), cv: $(k + '-cv').value.trim(), sdt: $(k + '-sdt').value.trim(), email: $(k + '-email').value.trim() })).filter(x => x.ten);
+
+// Số mẫu (không phải số thật) để thử dấu trang: không xét ngày, không cần khoa nào gửi báo cáo
+async function copyThu() {
+    const chuoi = 'BCTET' + JSON.stringify({ thu: true, ngay: 'THỬ', ky: 'THỬ', d1: [2, 3, 2, 1, 0, 0, 1, 0, 0, 0, 2, 0], d5: [90, 40, 35, 20, 0, 2, 10, 1, 0, 0, 98, 3],
+        cs: { phauThuat: 5, ptCapCuu: 2, ptKhac: 3, tongSinh: 4, sinhMo: 1, mauDuTru: 700, xeCuuThuong: 2, duongDayNong: 0 },
+        db: 'DỮ LIỆU THỬ - KHÔNG GỬI', dn: $('k-dn').value.trim(), kip: kipDeCopy() });
+    try { await navigator.clipboard.writeText(chuoi); } catch (e) { prompt('Trình duyệt không cho tự copy. Nhấn Ctrl + C để copy:', chuoi); }
+    $('tin-copy').className = 'mt-3 text-sm font-bold text-amber-700';
+    $('tin-copy').textContent = '✔ Đã copy SỐ MẪU để thử. Mở phiếu ngày nào cũng được, bấm dấu trang, xem xong nhấn F5 để bỏ. Đừng bấm Lưu hay Gửi.';
+}
+
 async function copySoLieu(ngay) {
     const p = docPhieu(), tin = $('tin-copy'), lech = [];
     // BN hiện có toàn viện tính theo công thức; báo nếu khác số các khoa tự nhập cộng lại
     DONG.forEach(d => { const t = p.SoLieu[d.stt][COT_HIENCO], n = dangXem.nhap71[d.stt]; if (t !== n) lech.push(`${d.ten}: BN hiện có tính theo công thức là ${t}, các khoa nhập cộng lại là ${n}`); });
     const chuoi = 'BCTET' + JSON.stringify({ ngay: ngayVN(ngay), d1: p.SoLieu[1], d5: p.SoLieu[5], cs: p.ChiSo,
         ky: ngayVN(congNgay(ngay, -1)), db: $('t-db').value.trim(), dn: $('k-dn').value.trim(),
-        kip: [['LANH_DAO_TRUC', 'k-ld'], ['NHAN_VIEN_TRUC_BAO_CAO', 'k-bc']].map(([vt, k]) => ({ vt, ten: $(k + '-ten').value.trim(), cv: $(k + '-cv').value.trim(), sdt: $(k + '-sdt').value.trim(), email: $(k + '-email').value.trim() })).filter(x => x.ten) });
+        kip: kipDeCopy() });
     try { await navigator.clipboard.writeText(chuoi); } catch (e) { prompt('Trình duyệt không cho tự copy. Nhấn Ctrl + C để copy:', chuoi); }
     tin.className = 'mt-3 text-sm font-bold whitespace-pre-line ' + (lech.length ? 'text-red-600' : 'text-emerald-700');
     tin.textContent = `✔ Đã copy. Trên phần mềm của Sở chọn Ngày ${ngayVN(congNgay(ngay, -1))} rồi bấm dấu trang.` + (lech.length ? '\n⚠ Số chưa khớp, nên kiểm tra trước khi gửi:\n' + lech.join('\n') : '');
@@ -632,9 +644,11 @@ async function dienPhanMem() {
     const hang = [...document.querySelectorAll('tr')].filter(r => r.querySelector('input[aria-label*="(2.1)"]'));
     if (!hang.length) { alert('Không thấy bảng "Bệnh nhân vào - ra trong 24 giờ" trên trang này. Hãy mở đúng phiếu báo cáo rồi bấm lại.'); return; }
     const ca = gon((document.querySelector('[data-test="ca-truc"]') || {}).textContent).match(/den \d\d:\d\d ngay (\d\d\/\d\d\/\d{4})/);
-    if (ca && ca[1] !== d.ngay) { alert('SAI NGÀY, chưa điền gì.\nPhiếu đang mở là ca trực kết thúc sáng ' + ca[1] + ', còn số liệu đã copy là ca kết thúc sáng ' + d.ngay + '.\nHãy chọn "Ngày ' + d.ky + '" trên phần mềm này, hoặc copy lại đúng ngày.'); return; }
+    const saiNgay = !d.thu && ca && ca[1] !== d.ngay;
+    if (saiNgay && !confirm('SAI NGÀY.\nPhiếu đang mở là ca trực kết thúc sáng ' + ca[1] + ', còn số liệu đã copy là ca kết thúc sáng ' + d.ngay + '.\nHãy chọn "Ngày ' + d.ky + '" trên phần mềm này, hoặc copy lại đúng ngày.\n\nBấm OK nếu chỉ muốn ĐIỀN THỬ để xem (không được lưu). Bấm Hủy để dừng.')) return;
     if (hang.every(r => [...r.querySelectorAll('input')].every(o => o.disabled))) { alert('Phiếu đang bị khóa, chưa nhập được. Hãy mở phiếu ở chế độ nhập / sửa rồi bấm lại.'); return; }
-    if (!confirm('Điền số liệu TOÀN VIỆN của ca trực ' + d.ky + ' (đến sáng ' + d.ngay + ') vào phiếu đang mở?')) return;
+    if (d.thu && !confirm('ĐIỀN THỬ bằng số mẫu, không phải số thật.\nXem xong nhấn F5 để bỏ. Đừng bấm Lưu hay Gửi. Tiếp tục?')) return;
+    if (!d.thu && !saiNgay && !confirm('Điền số liệu TOÀN VIỆN của ca trực ' + d.ky + ' (đến sáng ' + d.ngay + ') vào phiếu đang mở?')) return;
     const loi = [];
     let dem = 0;
     const ghi = (o, v, ten) => {
@@ -714,7 +728,7 @@ async function dienPhanMem() {
         ghiChu(oKip(r, 'dien thoai'), k.sdt, 'Mục 4 - điện thoại ' + k.ten);
         ghiChu(oKip(r, 'email'), k.email, 'Mục 4 - email ' + k.ten);
     }
-    alert('Đã điền ' + dem + ' ô (viền xanh), ca trực ' + d.ky + '.\n' + (loi.length ? '\nCẦN TỰ KIỂM TRA:\n- ' + loi.join('\n- ') + '\n' : '') + '\nChưa lưu gì cả. Hãy xem lại rồi tự bấm "Lưu kíp trực", "Lưu số liệu" và "Gửi báo cáo".');
+    alert('Đã điền ' + dem + ' ô (viền xanh), ca trực ' + d.ky + '.\n' + (loi.length ? '\nCẦN TỰ KIỂM TRA:\n- ' + loi.join('\n- ') + '\n' : '') + (d.thu || saiNgay ? '\nĐÂY LÀ ĐIỀN THỬ' + (saiNgay ? ' (sai ngày)' : ' (số mẫu)') + '. Xem xong nhấn F5 để bỏ. KHÔNG bấm Lưu, KHÔNG bấm Gửi.' : '\nChưa lưu gì cả. Hãy xem lại rồi tự bấm "Lưu kíp trực", "Lưu số liệu" và "Gửi báo cáo".'));
 }
 
 async function luuSua() {
