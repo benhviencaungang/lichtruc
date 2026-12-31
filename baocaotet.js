@@ -22,7 +22,9 @@ const CHI_SO = [
     { id: 'xeCuuThuong', ten: 'Số lượt xe cứu thương', stt: 12 },
     { id: 'duongDayNong', ten: 'Đường dây nóng', stt: 13 }
 ];
-const LANH_DAO_KHAC = ['Sơn Thị Chanh Trị'];   // lãnh đạo trực chuyên môn, ngoài Ban Giám đốc
+// Lãnh đạo trực chuyên môn ngoài Ban Giám đốc: tên -> chức vụ (điện thoại, email lấy từ Quản lý Nhân sự hoặc danh bạ trên máy chủ)
+const LANH_DAO_KHAC = { 'Nguyễn Thanh Hùng': 'Trưởng Phòng KHTH', 'Sơn Thị Chanh Trị': 'Lãnh đạo trực chuyên môn' };
+const LANH_DAO_MAC_DINH = 'Nguyễn Thanh Hùng';   // chọn người khác thì trang nhớ người đó cho các lần sau
 const DS_NGUOI_LAP = ['Trần Quốc Huy', 'Giang Hoàng Tỷ', 'Phạm Trần Đức Huy', 'Nguyễn Đăng Khoa'];
 const MA_BGD = ['BGD', 'BANGIAMDOC'], MA_KHTH = ['KHTH', 'CNTT'];
 
@@ -34,7 +36,7 @@ let banGui = null;      // báo cáo đã gửi của khoa + ngày đang mở �
 let moChot = null;       // dòng 'đang mở chốt' của ngày vừa tải (sau 07:00 Admin KHTH mở lại)
 let chotNhap = null, moNhap = null;    // thông tin chốt của ngày đang mở ở màn Lập báo cáo
 let anMenu = null;      // menu đang ẩn với nhân viên? null: máy chủ chưa có bảng cài đặt
-let danhBa = { dn: '', nguoi: {} };
+let danhBa = { dn: '', ld: '', nguoi: {} };
 let coDuyet = true;     // false: máy chủ chưa chạy bản SQL có duyệt / chốt
 let bnCuTuDong = false, kyTong = '';
 let man = 'nhap', khoaNhap = '', nhap = null, dangXem = null, homNay = '', luotTai = 0;
@@ -112,7 +114,7 @@ async function khoiTao() {
     $('nut-dien').onclick = e => { e.preventDefault(); alert('Đừng bấm ở đây. Hãy KÉO nút này lên thanh dấu trang (Ctrl + Shift + B để hiện), rồi bấm nó khi đang ở trang phần mềm báo cáo.'); };
     if (laAdmin) {
         await taiDanhBa();
-        ['t-ld', 'k-ld-ten'].forEach(id => { napLanhDao($(id), [['Ban Giám đốc', MA_BGD]], ''); LANH_DAO_KHAC.forEach(t => datLanhDao($(id), t)); $(id).value = ''; });
+        ['t-ld', 'k-ld-ten'].forEach(id => { napLanhDao($(id), [['Ban Giám đốc', MA_BGD]], ''); Object.keys(LANH_DAO_KHAC).forEach(t => datLanhDao($(id), t)); $(id).value = ''; });
         new Set([...DS_NGUOI_LAP, ...nhanVien.filter(n => n.khoa.some(k => MA_KHTH.includes(k))).map(n => n.ten)]).forEach(t => $('ds-nguoi-lap').append(new Option('', t)));
         $('k-dn').value = danhBa.dn; $('k-bc-ten').value = nguoiDung.HoTen || ''; dienKip(2);
         hienMenu();
@@ -244,7 +246,7 @@ function tinhToan(o) {
     if (o.id === 'cs-phauThuat' || o.id === 'cs-ptCapCuu') $('cs-ptKhac').value = Math.max(0, so($('cs-phauThuat').value) - so($('cs-ptCapCuu').value));
 }
 
-const chucDanh = ten => ten === 'Dương Trung Hiếu' ? 'GIÁM ĐỐC' : ['Lê Thị Hạnh Dung', 'Trần Văn Bửu'].includes(ten) ? 'PHÓ GIÁM ĐỐC' : LANH_DAO_KHAC.includes(ten) ? 'Lãnh đạo trực chuyên môn' : 'Lãnh đạo trực đơn vị';
+const chucDanh = ten => ten === 'Dương Trung Hiếu' ? 'GIÁM ĐỐC' : ['Lê Thị Hạnh Dung', 'Trần Văn Bửu'].includes(ten) ? 'PHÓ GIÁM ĐỐC' : LANH_DAO_KHAC[ten] || 'Lãnh đạo trực đơn vị';
 function capNhatChuKy() {
     $('in-dien-bien').textContent = $('dien-bien').value.trim() || 'Không có.';
     $('in-nguoi-lap').textContent = $('nguoi-lap').value;
@@ -503,14 +505,19 @@ async function doiMenu() {
 async function nhoKip() {
     danhBa.dn = $('k-dn').value.trim();
     ['k-ld', 'k-bc'].forEach(k => { const t = $(k + '-ten').value.trim(); if (t) danhBa.nguoi[t] = { cv: $(k + '-cv').value.trim(), sdt: $(k + '-sdt').value.trim(), email: $(k + '-email').value.trim() }; });
+    await luuDanhBa();
+}
+async function luuDanhBa() {
     if (anMenu !== null) await _supabase.from('BaoCaoTet_CauHinh').upsert({ Khoa: 'DanhBa', GiaTri: JSON.stringify(danhBa) }, { onConflict: 'Khoa' });
 }
+function chonLanhDaoTruc() { dienKip(1); danhBa.ld = $('k-ld-ten').value; luuDanhBa(); }
 async function taiDanhBa() {
     const { data } = await _supabase.from('BaoCaoTet_CauHinh').select('GiaTri').eq('Khoa', 'DanhBa');
-    try { const d = JSON.parse(data[0].GiaTri); danhBa = { dn: d.dn || '', nguoi: d.nguoi || {} }; } catch (e) { }
+    try { const d = JSON.parse(data[0].GiaTri); danhBa = { dn: d.dn || '', ld: d.ld || '', nguoi: d.nguoi || {} }; } catch (e) { }
 }
 function dienKip(dong) {
-    const k = dong === 1 ? 'k-ld' : 'k-bc', ten = $(k + '-ten').value.trim(), nv = nhanVien.find(n => n.ten === ten) || {}, nho = danhBa.nguoi[ten] || {}, cd = chucDanh(ten);
+    const k = dong === 1 ? 'k-ld' : 'k-bc', ten = $(k + '-ten').value.trim(), trung = nhanVien.filter(n => n.ten === ten),
+        nv = trung.find(n => n.khoa.some(x => MA_BGD.includes(x) || MA_KHTH.includes(x))) || trung[0] || {}, nho = danhBa.nguoi[ten] || {}, cd = chucDanh(ten);
 $(k + '-cv').value = nho.cv || (dong === 1 && ten && !cd.endsWith('đơn vị') ? cd === 'GIÁM ĐỐC' ? 'Giám đốc' : cd === 'PHÓ GIÁM ĐỐC' ? 'Phó Giám đốc' : cd : '');
     $(k + '-sdt').value = nho.sdt || nv.sdt || '';
     $(k + '-email').value = nho.email || nv.email || '';
@@ -522,8 +529,8 @@ async function layLanhDaoTruc(ngay) {
     const { data } = await _supabase.from('ChiTietLichTruc').select('MaNV').in('MaKhoa', MA_BGD).eq('NgayTruc', truc);
     if ($('t-ngay').value !== ngay) return;
     const ten = [...new Set((data || []).map(x => (nhanVien.find(n => n.ma === String(x.MaNV).trim()) || {}).ten).filter(Boolean))];
-    $('k-tin').textContent = ten.length ? `Lịch trực Ban Giám đốc ngày ${ngayVN(truc)}: ${ten.join(', ')}.` : `Lịch trực chưa có Ban Giám đốc trực ngày ${ngayVN(truc)}, hãy tự chọn.`;
-    datLanhDao($('k-ld-ten'), ten[0] || ''); dienKip(1);
+    $('k-tin').textContent = ten.length ? `Lịch trực Ban Giám đốc ngày ${ngayVN(truc)}: ${ten.join(', ')}.` : `Lịch trực chưa có Ban Giám đốc trực ngày ${ngayVN(truc)}.`;
+    if (!$('k-ld-ten').value) { datLanhDao($('k-ld-ten'), danhBa.ld || LANH_DAO_MAC_DINH); dienKip(1); }
 }
 
 let dbNguon = null, ngayKip = '';
@@ -621,15 +628,15 @@ async function copyThu() {
 }
 
 async function copySoLieu(ngay) {
-    const p = docPhieu(), tin = $('tin-copy'), lech = [];
+    const p = docPhieu(), tin = $('tin-copy'), lech = [], kip = kipDeCopy();
+    const thieuKip = [['LANH_DAO_TRUC', 'lãnh đạo trực'], ['NHAN_VIEN_TRUC_BAO_CAO', 'nhân viên trực báo cáo']].flatMap(([vt, ten]) => { const k = kip.find(x => x.vt === vt); return !k ? ['tên ' + ten] : k.sdt ? [] : ['số điện thoại của ' + k.ten]; });
     // BN hiện có toàn viện tính theo công thức; báo nếu khác số các khoa tự nhập cộng lại
     DONG.forEach(d => { const t = p.SoLieu[d.stt][COT_HIENCO], n = dangXem.nhap71[d.stt]; if (t !== n) lech.push(`${d.ten}: BN hiện có tính theo công thức là ${t}, các khoa nhập cộng lại là ${n}`); });
     const chuoi = 'BCTET' + JSON.stringify({ ngay: ngayVN(ngay), d1: p.SoLieu[1], d5: p.SoLieu[5], cs: p.ChiSo,
-        ky: ngayVN(congNgay(ngay, -1)), db: $('t-db').value.trim(), dn: $('k-dn').value.trim(),
-        kip: kipDeCopy() });
+        ky: ngayVN(congNgay(ngay, -1)), db: $('t-db').value.trim(), dn: $('k-dn').value.trim(), kip });
     try { await navigator.clipboard.writeText(chuoi); } catch (e) { prompt('Trình duyệt không cho tự copy. Nhấn Ctrl + C để copy:', chuoi); }
-    tin.className = 'mt-3 text-sm font-bold whitespace-pre-line ' + (lech.length ? 'text-red-600' : 'text-emerald-700');
-    tin.textContent = `✔ Đã copy. Trên phần mềm của Sở chọn Ngày ${ngayVN(congNgay(ngay, -1))} rồi bấm dấu trang.` + (lech.length ? '\n⚠ Số chưa khớp, nên kiểm tra trước khi gửi:\n' + lech.join('\n') : '');
+    tin.className = 'mt-3 text-sm font-bold whitespace-pre-line ' + (lech.length || thieuKip.length ? 'text-red-600' : 'text-emerald-700');
+    tin.textContent = `✔ Đã copy. Trên phần mềm của Sở chọn Ngày ${ngayVN(congNgay(ngay, -1))} rồi bấm dấu trang.` + (lech.length ? '\n⚠ Số chưa khớp, nên kiểm tra trước khi gửi:\n' + lech.join('\n') : '') + (thieuKip.length ? '\n⚠ Mục 4 còn thiếu ' + thieuKip.join(', ') + '. Điền vào ô bên trên rồi copy lại.' : '');
 }
 
 // Hàm này được đóng gói thành dấu trang và chạy TRÊN trang phần mềm báo cáo: không dùng biến/hàm bên ngoài, không dùng chú thích //
