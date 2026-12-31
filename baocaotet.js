@@ -11,7 +11,7 @@ const KHOA_BC = { NOI: 'Nội', NGOAI: 'Ngoại', SAN: 'Sản', NHI: 'Nhi', HSCC
 const TOAN_VIEN = '__ALL';
 const DONG = [{ stt: 1, ten: 'Tai nạn giao thông*' }, { stt: 5, ten: 'Các đối tượng người bệnh còn lại' }];
 const COT = ['TS (1)', 'TS', 'BHYT', 'Nội trú', 'Ngoại', 'Nội', 'TS', 'TL về', 'Tại CS', 'Trước CS', 'TS (7.1)', 'Nặng (7.2)'];
-const COT_BNCU = 0, COT_CHUYEN_NGOAI = 4, COT_HIENCO = 10, COT_NANG = 11;
+const COT_BNCU = 0, COT_CHUYEN_NOI = 5, COT_HIENCO = 10, COT_NANG = 11;
 const CHI_SO = [
     { id: 'phauThuat', ten: 'Số ca phẫu thuật (loại 3 trở lên)', stt: 6, trai: true, nguon: 'GMHS' },
     { id: 'ptCapCuu', ten: 'Trong đó, Phẫu thuật cấp cứu do tai nạn', con: true, trai: true, nguon: 'NGOAI' },
@@ -242,7 +242,7 @@ function tinhTong() {
 
 function tinhToan(o) {
     tinhTong();
-    if (o.dataset.cot === String(COT_CHUYEN_NGOAI)) $('cs-xeCuuThuong').value = DONG.reduce((t, d) => t + so(oBang(d.stt, COT_CHUYEN_NGOAI).value), 0);
+    if (o.dataset.cot === String(COT_CHUYEN_NOI)) $('cs-xeCuuThuong').value = DONG.reduce((t, d) => t + so(oBang(d.stt, COT_CHUYEN_NOI).value), 0);
     if (o.id === 'cs-phauThuat' || o.id === 'cs-ptCapCuu') $('cs-ptKhac').value = Math.max(0, so($('cs-phauThuat').value) - so($('cs-ptCapCuu').value));
 }
 
@@ -386,8 +386,7 @@ async function guiBaoCao() {
 // Tổng 1 ngày:
 //  - Bảng I, máu dự trữ, đường dây nóng: cộng tất cả các khoa. Chỉ số có "nguon": chỉ lấy của khoa đó
 //  - Toàn viện: BN cũ = BN hiện có toàn viện hôm trước (nếu hôm trước có báo cáo);
-//    BN hiện có (7.1) = (1) + (3) - (4.1) - (4.2) - (5.1) - (6.1); xe cứu thương = chuyển tuyến ngoại (4.1)
-//    (khác bản cũ: bản cũ lấy chuyển tuyến nội 4.2; đổi theo yêu cầu 31/12/2026)
+//    BN hiện có (7.1) = (1) + (3) - (4.1) - (4.2) - (5.1) - (6.1); xe cứu thương = chuyển viện nội trú (4.2)
 function tongNgay(ds, truoc, toanVien) {
     const kq = { SoLieu: {}, ChiSo: { dienBien: '' }, nhap71: {} };
     DONG.forEach(d => {
@@ -403,7 +402,7 @@ const tinh71 = v => v[0] + v[3] - v[4] - v[5] - v[6] - v[8];
 function chiSoSuyRa(kq, toanVien) {
     if (toanVien) {
         kq.ChiSo.ptKhac = Math.max(0, kq.ChiSo.phauThuat - kq.ChiSo.ptCapCuu);
-        kq.ChiSo.xeCuuThuong = DONG.reduce((t, d) => t + kq.SoLieu[d.stt][COT_CHUYEN_NGOAI], 0);
+        kq.ChiSo.xeCuuThuong = DONG.reduce((t, d) => t + kq.SoLieu[d.stt][COT_CHUYEN_NOI], 0);
     }
     return kq;
 }
