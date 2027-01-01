@@ -431,39 +431,6 @@ function congBaoCao(ds, tu, den, toanVien = true) {
     return kq;
 }
 
-// ---------- DÒ KHOA TÍNH SAI ----------
-// Chênh lệch toàn viện = tổng chênh của từng khoa + BN cũ không nối với hôm trước + chênh còn lại từ ngày trước.
-// Trả về [{ stt, ma, ngay, lech, chu }]: cộng "lech" của một dòng = tính theo công thức - các khoa nhập
-function doLech(ds, ngay, stt) {
-    const cua = n => ds.filter(r => r.NgayBaoCao === n), nay = cua(ngay), truoc = cua(congNgay(ngay, -1)), kq = [];
-    const so12 = r => COT.map((_, c) => so((r.SoLieu[stt] || [])[c]));
-    const them = (ma, lech, chu) => kq.push({ stt, ma, ngay, lech, chu });
-    nay.forEach(r => {
-        const v = so12(r), dung = tinh71(v), hc = v[COT_HIENCO], d = hc - dung;
-        if (!d) return;
-        const goi = [];
-        if (!hc) goi.push('chưa nhập BN hiện có');
-        else {
-            if (d === v[4]) goi.push(`chưa trừ chuyển tuyến ngoại (${v[4]})`);
-            if (d === v[5]) goi.push(`chưa trừ chuyển tuyến nội (${v[5]})`);
-            if (d === v[6]) goi.push(`chưa trừ ra viện (${v[6]})`);
-            if (d === v[8]) goi.push(`chưa trừ tử vong tại CS (${v[8]})`);
-            if (-d === v[3]) goi.push(`chưa cộng vào viện (${v[3]})`);
-            if (-d === v[0]) goi.push(`chưa cộng BN cũ (${v[0]})`);
-            if (-d === v[7]) goi.push(`trừ thêm TL về (${v[7]}), số này đã nằm trong ra viện`);
-        }
-        them(r.MaKhoa, -d, `nhập BN hiện có ${hc}, tính ra ${dung} (${d > 0 ? 'dư' : 'thiếu'} ${Math.abs(d)}).` +
-            ` ${v[0]} cũ + ${v[3]} vào - ${v[4]} chuyển ngoại - ${v[5]} chuyển nội - ${v[6]} ra - ${v[8]} tử vong.` + (goi.length ? ` Có thể ${goi.join(' hoặc ')}.` : ''));
-    });
-    if (!truoc.length) return kq;
-    Object.keys(KHOA_BC).forEach(k => {
-        const a = truoc.find(r => r.MaKhoa === k), b = nay.find(r => r.MaKhoa === k), t = a ? so12(a)[COT_HIENCO] : 0, n = b ? so12(b)[COT_BNCU] : 0;
-        if (t === n) return;
-        them(k, t - n, !b ? `chưa gửi báo cáo, hôm trước còn ${t} BN` : !a ? `BN cũ ${n} nhưng hôm trước khoa không gửi báo cáo` : `BN cũ nhập ${n}, khác BN hiện có hôm trước là ${t}`);
-    });
-    return kq.concat(doLech(ds, congNgay(ngay, -1), stt));
-}
-
 // Tải báo cáo rồi hiện lên phiếu. Trả về { data, thieu } hoặc null nếu lỗi / đã chuyển màn
 async function taiPhieu(khoa, tu, den, tin) {
     const luot = ++luotTai, manLuc = man;
@@ -496,7 +463,7 @@ async function taiPhieu(khoa, tu, den, tin) {
     ['nguoi-lap', 'sdt'].forEach(id => { $(id).readOnly = mot && !suaDuoc; }); $('lanh-dao').disabled = mot && !suaDuoc;
     $('btn-sua').classList.toggle('hidden', !suaDuoc); $('btn-xoa').classList.toggle('hidden', !suaDuoc);
     ghiTieuDe(khoa === TOAN_VIEN ? 'TOÀN VIỆN' : KHOA_BC[khoa], tu, den);
-    return { data, tatCa, thieu, chot };
+    return { data, thieu, chot };
 }
 
 function ngayHopLe(tu, den) {
@@ -565,29 +532,8 @@ async function layLanhDaoTruc(ngay) {
     if (!$('k-ld-ten').value) { datLanhDao($('k-ld-ten'), danhBa.ld || LANH_DAO_MAC_DINH); dienKip(1); }
 }
 
-let dsLech = [];   // báo cáo của ngày đang hiện và các ngày trước, để dò khoa tính sai
 let dbNguon = null, ngayKip = '';
 // Thẻ từng khoa (khi xem 1 ngày): trạng thái, giờ gửi, nút Duyệt / Xem
-function veLech(ds, ngay) {
-    const hop = $('td-lech'), tao = (the, lop, chu) => { const o = document.createElement(the); o.className = lop; if (chu) o.textContent = chu; return o; };
-    const phan = DONG.map(d => ({ d, loi: doLech(ds, ngay, d.stt), kq: congBaoCao(ds, ngay, ngay) })).filter(x => x.loi.length);
-    hop.replaceChildren(); hop.classList.toggle('hidden', !phan.length);
-    if (!phan.length) return;
-    hop.append(tao('p', 'font-bold text-red-800', 'Khoa có thể tính sai BN hiện có'));
-    phan.forEach(({ d, loi, kq }) => {
-        const t = kq.SoLieu[d.stt][COT_HIENCO], n = kq.nhap71[d.stt], ul = tao('ul', 'mt-1 space-y-1');
-        hop.append(tao('p', 'mt-3 font-bold text-slate-800', `${d.ten}: ` + (t === n ? 'tổng vẫn khớp vì các khoa lệch bù nhau (có thể do chuyển khoa)' : `công thức ${t}, các khoa nhập ${n}`)));
-        loi.forEach(l => {
-            const li = tao('li', 'flex flex-wrap items-baseline gap-x-2'), nut = tao('button', 'font-bold text-medical-700 underline', KHOA_BC[l.ma]);
-            nut.onclick = () => { $('x-khoa').value = l.ma; $('x-tu').value = $('x-den').value = l.ngay; chuyenMan('xem'); };
-            li.append(nut, tao('span', 'text-slate-700', (l.ngay !== ngay ? `(từ ngày ${ngayVN(l.ngay)}) ` : '') + l.chu));
-            ul.append(li);
-        });
-        hop.append(ul);
-    });
-    hop.append(tao('p', 'mt-3 text-xs text-slate-600', 'Bấm tên khoa để mở báo cáo. Nhận chuyển từ khoa khác cũng làm một khoa bị lệch, hãy hỏi lại khoa trước khi sửa. Ngày đã chốt thì mở chốt rồi mới sửa được.'));
-}
-
 function veTienDo(data, ngay, chot) {
     const tao = (the, lop, chu) => { const o = document.createElement(the); o.className = lop; if (chu) o.textContent = chu; return o; };
     $('td-khoa').replaceChildren(...Object.keys(KHOA_BC).map(k => {
@@ -637,7 +583,7 @@ async function chayTong(viec, nhieu) {
     const tu = $(nhieu ? 't-tu' : 't-ngay').value, den = $(nhieu ? 't-den' : 't-ngay').value;
     if (!ngayHopLe(tu, den)) return;
     $('td-tieu-de').textContent = 'Báo cáo các khoa ' + (tu === den ? 'ngày ' + ngayVN(tu) : `từ ${ngayVN(tu)} đến ${ngayVN(den)}`);
-    $('td-khoa').replaceChildren(); $('td-lech').classList.add('hidden');
+    $('td-khoa').replaceChildren();
     $('tin-copy').textContent = $('td-chot').textContent = '';
     ['btn-duyet-het', 'btn-chot', 'btn-mo-chot'].forEach(id => $(id).classList.add('hidden'));
     kyTong = '';
@@ -646,7 +592,6 @@ async function chayTong(viec, nhieu) {
     if (tu === den) {
         dsNgay = kq.data; ngayDuyet = tu; kyTong = kyCua(kq.data, kq.chot);
         veTienDo(kq.data, tu, kq.chot);
-        dsLech = kq.data.length ? kq.tatCa : []; veLech(dsLech, tu);
         $('t-ky').textContent = `Trên phần mềm của Sở chọn: Ngày ${ngayVN(congNgay(tu, -1))} (ca trực từ ${ngayVN(congNgay(tu, -1))} đến sáng ${ngayVN(tu)}).`;
         const db = kq.data.length ? congBaoCao(kq.data, tu, tu).ChiSo.dienBien : '';
         if (tu + db !== dbNguon) { dbNguon = tu + db; $('t-db').value = db; }   // giữ phần Admin đã sửa nếu các khoa không đổi gì
@@ -685,7 +630,7 @@ async function copySoLieu(ngay) {
     const p = docPhieu(), tin = $('tin-copy'), lech = [], kip = kipDeCopy();
     const thieuKip = [['LANH_DAO_TRUC', 'lãnh đạo trực'], ['NHAN_VIEN_TRUC_BAO_CAO', 'nhân viên trực báo cáo']].flatMap(([vt, ten]) => { const k = kip.find(x => x.vt === vt); return !k ? ['tên ' + ten] : k.sdt ? [] : ['số điện thoại của ' + k.ten]; });
     // BN hiện có toàn viện tính theo công thức; báo nếu khác số các khoa tự nhập cộng lại
-    DONG.forEach(d => { const t = p.SoLieu[d.stt][COT_HIENCO], n = dangXem.nhap71[d.stt]; if (t !== n) lech.push(`${d.ten}: BN hiện có tính theo công thức là ${t}, các khoa nhập cộng lại là ${n}`, ...doLech(dsLech, ngay, d.stt).map(l => `   - ${KHOA_BC[l.ma]}${l.ngay !== ngay ? ` (từ ngày ${ngayVN(l.ngay)})` : ''}: ${l.chu}`)); });
+    DONG.forEach(d => { const t = p.SoLieu[d.stt][COT_HIENCO], n = dangXem.nhap71[d.stt]; if (t !== n) lech.push(`${d.ten}: BN hiện có tính theo công thức là ${t}, các khoa nhập cộng lại là ${n}`); });
     const chuoi = 'BCTET' + JSON.stringify({ ngay: ngayVN(ngay), d1: p.SoLieu[1], d5: p.SoLieu[5], cs: p.ChiSo,
         ky: ngayVN(congNgay(ngay, -1)), db: $('t-db').value.trim(), dn: $('k-dn').value.trim(), kip });
     try { await navigator.clipboard.writeText(chuoi); } catch (e) { prompt('Trình duyệt không cho tự copy. Nhấn Ctrl + C để copy:', chuoi); }
