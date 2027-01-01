@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.12.2',
+    VERSION: '3.12.4',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -985,6 +985,38 @@
   const LOGO_BV = 'https://benhviencaungang.github.io/lichtruc/logo.ico';
   const CLS_XN = ['Sinh hoá', 'Huyết đồ', 'Điện giải đồ', 'Đông máu', 'Test nhanh', 'Nước tiểu', 'HbA1c'];   // mục con của Xét nghiệm
   const CLS_IN = ['Xét nghiệm', 'Siêu âm', 'CT Scanner', 'X-quang', 'Điện tim (ECG)', 'Nội soi', 'Đo mật độ xương'];   // + "CLS khác" có ô ghi
+  // Máy quét mã giả lập bàn phím, không gõ được chữ có dấu (TRẦN QUỐC HUY -> "TRN C HUY").
+  // Nên QR chứa  QRLT + các byte UTF-8 của tên (mỗi byte 3 chữ số) – toàn chữ số nên máy quét gõ đúng,
+  // Unikey/VNI cũng không biến đổi. Extension bắt chuỗi này ở mọi ô nhập trên HIS và đổi lại thành tên CÓ DẤU.
+  const maHoaQR = t => 'QRLT' + Array.from(new TextEncoder().encode(String(t || '').replace(/\s+/g, ' ').trim())).map(x => String(x).padStart(3, '0')).join('');
+  const RE_QR = /QRLT((?:\d{3})+)/i;
+  function giaiMaQR(chuoi) {
+    const m = RE_QR.exec(chuoi); if (!m) return null;
+    try {
+      const byte = new Uint8Array(m[1].match(/\d{3}/g).map(Number));
+      if (m[1].match(/\d{3}/g).some(x => +x > 255)) return null;
+      return { tu: m.index, dai: m[0].length, ten: new TextDecoder('utf-8', { fatal: true }).decode(byte) };
+    } catch (e) { return null; }
+  }
+  function doiMaQR(o) {
+    if (!o || typeof o.value !== 'string' || !/QRLT\d/i.test(o.value)) return false;
+    const g = giaiMaQR(o.value); if (!g) return false;
+    o.value = o.value.slice(0, g.tu) + g.ten + o.value.slice(g.tu + g.dai);
+    const W = o.ownerDocument.defaultView;
+    ['input', 'change'].forEach(t => { try { o.dispatchEvent(new W.Event(t, { bubbles: true })); } catch (e) { } });
+    return true;
+  }
+  function ganQuetQR(doc) {
+    if (doc.__ltQuetQR) return; doc.__ltQuetQR = true;
+    let hen = null;
+    // Máy quét thường gõ xong rồi bấm Enter: đổi ngay trước khi HIS xử lý Enter (bắt ở pha capture)
+    doc.addEventListener('keydown', e => { if (e.key === 'Enter' || e.keyCode === 13) { clearTimeout(hen); doiMaQR(e.target); } }, true);
+    // Máy quét không gửi Enter: đổi sau khi ngừng gõ 120 ms
+    doc.addEventListener('input', e => {
+      const o = e.target; if (!o || typeof o.value !== 'string' || !/QRLT\d/i.test(o.value)) return;
+      clearTimeout(hen); hen = setTimeout(() => doiMaQR(o), 120);
+    }, true);
+  }
   function svgQR(text) {
     try { taoQR.stringToBytes = taoQR.stringToBytesFuncs['UTF-8']; const q = taoQR(0, 'M'); q.addData(String(text)); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
     catch (e) { return ''; }
@@ -1013,7 +1045,7 @@
       '.cuoi{margin-top:2mm;text-align:right;font-size:10pt;font-style:italic}' +
       '</style></head><body>' +
       `<div class="dau"><img src="${LOGO_BV}" alt=""><div class="bv"><b>BỆNH VIỆN ĐA KHOA KHU VỰC CẦU NGANG</b>Khoa Khám bệnh</div>` +
-      `<div class="qr">${b.ten ? svgQR(b.ten) : ''}${escHTML(b.maBN)}</div></div>` +
+      `<div class="qr">${b.ten ? svgQR(maHoaQR(b.ten)) : ''}${escHTML(b.maBN)}</div></div>` +
       '<h1>Phiếu thông tin bệnh nhân</h1><table>' +
       dong('Mã BN:', b.maBN) +
       dong('Họ và tên:', b.ten, true) +
@@ -1101,7 +1133,7 @@
     const hang = doc.createElement('div'); hang.className = 'col-xs-12 low-padding'; hang.style.cssText = 'margin:2px 0 6px';
     const nut = doc.createElement('button'); nut.type = 'button'; nut.id = 'lt-in-bn';
     nut.textContent = '🖨 In phiếu thông tin bệnh nhân';
-    nut.title = 'In phiếu khổ A5: thông tin hành chính, mã QR của Mã BN và cận lâm sàng cần làm';
+    nut.title = 'In phiếu khổ A5: thông tin hành chính, mã QR tên bệnh nhân và cận lâm sàng cần làm';
     nut.style.cssText = 'width:100%;padding:5px 8px;border:1px solid #0b6b50;border-radius:5px;background:#0e8a66;color:#fff;font:bold 13px Arial,sans-serif;cursor:pointer';
     nut.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); inPhieuBN(doc, nut); });
     hang.appendChild(nut);
@@ -1116,10 +1148,11 @@
     if (!doc || depth > 6) return;
     try {
       const root = doc.documentElement;
+      if (root) ganQuetQR(doc);   // đổi mã QR tên bệnh nhân (chữ số) thành tên có dấu khi quét
       if (doc.getElementById('footer-content-fullname')) checkRaTruc(doc);
       if (doc.getElementById('cboLOAIBENHANID')) ganNhacLoaiBA(doc);
       if (root && doc.getElementById('btnKySo') && laTrangKyCap(doc) && doc.body) ganKyCap(doc);
-      if (root && doc.getElementById('divContentHC') && doc.getElementById('txtMABENHNHAN') && laTrangKhamNgoaiTru(doc)) ganInPhieuBN(doc);   // chỉ màn hình khám ngoại trú   // gắn ở khung có nút Ký số
+      if (root && doc.getElementById('divContentHC') && doc.getElementById('txtMABENHNHAN') && laTrangKhamNgoaiTru(doc)) ganInPhieuBN(doc);   // chỉ màn hình khám ngoại trú
       if (root && KEYS.some(k => doc.getElementById(FIELDS[k].sel)) && !root.hasAttribute('data-lt-guard')) {
         root.setAttribute('data-lt-guard', CFG.VERSION);
         attach(doc);
