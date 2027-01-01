@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.12.5',
+    VERSION: '3.12.6',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -1045,7 +1045,7 @@
       '.khac{display:flex;align-items:flex-end;gap:2mm;margin-top:2.2mm}.khac b{flex:1;font-weight:bold;border-bottom:1px dotted #777;min-height:5.5mm}' +
       '.cuoi{margin-top:2mm;text-align:right;font-size:10pt;font-style:italic}' +
       '</style></head><body>' +
-      `<div class="dau"><img src="${LOGO_BV}" alt=""><div class="bv"><b>BỆNH VIỆN ĐA KHOA KHU VỰC CẦU NGANG</b>Khoa Khám bệnh</div>` +
+      `<div class="dau"><img src="${LOGO_BV}" alt=""><div class="bv"><b>BỆNH VIỆN ĐA KHOA KHU VỰC CẦU NGANG</b>${escHTML(b.khoa || 'Khoa Khám bệnh')}</div>` +
       `<div class="qr">${b.maBN ? svgQR(b.maBN.toUpperCase()) : ''}${escHTML(b.maBN.toUpperCase())}</div></div>` +
       '<h1>Phiếu thông tin bệnh nhân</h1><table>' +
       dong('Mã BN:', b.maBN.toUpperCase()) +
@@ -1111,6 +1111,7 @@
   }
   function inPhieuBN(doc, nut) {
     const b = layThongTinBN(doc);
+    b.khoa = deptHIS(doc).replace(/\s+/g, ' ');   // khoa của người đăng nhập (thanh dưới HIS), trống -> Khoa Khám bệnh
     if (!b.maBN && !b.ten) {
       const cu = nut.textContent; nut.textContent = '⚠ Chưa chọn bệnh nhân'; nut.disabled = true;
       setTimeout(() => { nut.textContent = cu; nut.disabled = false; }, 2500);
