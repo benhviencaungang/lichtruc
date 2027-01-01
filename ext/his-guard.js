@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const CFG = {
-    VERSION: '3.12.4',
+    VERSION: '3.12.5',
     SUPABASE_URL: 'https://api.benhviencaungang.com',
     SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MTQyNTc5LCJleHAiOjE5NTQ4MjI1Nzl9.d-EBkd1Suj8XakptGCxs6EPGRYEnsxSe0zhjTGwiS5w',
     MA_KHOA_BGD: 'BGD',          // Mã khoa Ban Giám đốc
@@ -985,6 +985,7 @@
   const LOGO_BV = 'https://benhviencaungang.github.io/lichtruc/logo.ico';
   const CLS_XN = ['Sinh hoá', 'Huyết đồ', 'Điện giải đồ', 'Đông máu', 'Test nhanh', 'Nước tiểu', 'HbA1c'];   // mục con của Xét nghiệm
   const CLS_IN = ['Xét nghiệm', 'Siêu âm', 'CT Scanner', 'X-quang', 'Điện tim (ECG)', 'Nội soi', 'Đo mật độ xương'];   // + "CLS khác" có ô ghi
+  // (Từ 3.12.5 QR chứa Mã BN viết hoa. Phần dưới giữ lại để phiếu in bằng 3.12.4 – QR tên mã hóa chữ số – vẫn quét ra tên có dấu.)
   // Máy quét mã giả lập bàn phím, không gõ được chữ có dấu (TRẦN QUỐC HUY -> "TRN C HUY").
   // Nên QR chứa  QRLT + các byte UTF-8 của tên (mỗi byte 3 chữ số) – toàn chữ số nên máy quét gõ đúng,
   // Unikey/VNI cũng không biến đổi. Extension bắt chuỗi này ở mọi ô nhập trên HIS và đổi lại thành tên CÓ DẤU.
@@ -1045,9 +1046,9 @@
       '.cuoi{margin-top:2mm;text-align:right;font-size:10pt;font-style:italic}' +
       '</style></head><body>' +
       `<div class="dau"><img src="${LOGO_BV}" alt=""><div class="bv"><b>BỆNH VIỆN ĐA KHOA KHU VỰC CẦU NGANG</b>Khoa Khám bệnh</div>` +
-      `<div class="qr">${b.ten ? svgQR(maHoaQR(b.ten)) : ''}${escHTML(b.maBN)}</div></div>` +
+      `<div class="qr">${b.maBN ? svgQR(b.maBN.toUpperCase()) : ''}${escHTML(b.maBN.toUpperCase())}</div></div>` +
       '<h1>Phiếu thông tin bệnh nhân</h1><table>' +
-      dong('Mã BN:', b.maBN) +
+      dong('Mã BN:', b.maBN.toUpperCase()) +
       dong('Họ và tên:', b.ten, true) +
       dong('Giới tính:', b.gioiTinh) +
       dong('Ngày sinh:', b.ngaySinh) +
@@ -1133,7 +1134,7 @@
     const hang = doc.createElement('div'); hang.className = 'col-xs-12 low-padding'; hang.style.cssText = 'margin:2px 0 6px';
     const nut = doc.createElement('button'); nut.type = 'button'; nut.id = 'lt-in-bn';
     nut.textContent = '🖨 In phiếu thông tin bệnh nhân';
-    nut.title = 'In phiếu khổ A5: thông tin hành chính, mã QR tên bệnh nhân và cận lâm sàng cần làm';
+    nut.title = 'In phiếu khổ A5: thông tin hành chính, mã QR Mã BN và cận lâm sàng cần làm';
     nut.style.cssText = 'width:100%;padding:5px 8px;border:1px solid #0b6b50;border-radius:5px;background:#0e8a66;color:#fff;font:bold 13px Arial,sans-serif;cursor:pointer';
     nut.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); inPhieuBN(doc, nut); });
     hang.appendChild(nut);
