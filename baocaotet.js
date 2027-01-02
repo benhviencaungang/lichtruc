@@ -715,27 +715,41 @@ async function dienPhanMem() {
     ghiChu(lbDN && document.getElementById(lbDN.htmlFor), d.dn, 'Mục 4 - đường dây nóng');
     const oKip = (r, ten) => [...r.querySelectorAll('input[aria-label]')].find(o => gon(o.getAttribute('aria-label')) === ten);
     const dongKip = () => [...document.querySelectorAll('tr')].filter(r => oKip(r, 'ho va ten') && r.querySelector('select'));
-    const daKip = new Set();
+    const daKip = new Set(), daXoa = [];
+    const tenKip = r => oKip(r, 'ho va ten').value.trim();
+    const cuaToi = r => (d.kip || []).some(k => k.vt === r.querySelector('select').value && gon(k.ten) === gon(tenKip(r)));
+    const vtCoMoi = r => (d.kip || []).some(k => k.vt === r.querySelector('select').value);
+    for (let lan = 0; lan < 20; lan++) {
+        const r = dongKip().find(x => tenKip(x) && vtCoMoi(x) && !cuaToi(x));
+        if (!r) break;
+        const truoc = dongKip().length, ten = tenKip(r), xoa = [...r.querySelectorAll('button')].find(b => gon(b.getAttribute('aria-label') || b.title) === 'bo dong');
+        if (!xoa || xoa.disabled) break;
+        xoa.click();
+        await cho(250);
+        if (dongKip().length >= truoc) break;
+        daXoa.push(ten);
+    }
+    dongKip().filter(x => tenKip(x) && vtCoMoi(x) && !cuaToi(x)).forEach(x => loi.push('Mục 4 - chưa bỏ được dòng cũ ' + tenKip(x) + ', hãy tự bấm ✕ ở dòng đó'));
+    const deKip = (o, v, ten) => { if (v && !(o && o.value.trim() === v)) ghi(o, v, ten); };
     for (const k of d.kip || []) {
         const vaiTro = k.vt === 'LANH_DAO_TRUC' ? 'Lãnh đạo trực' : 'Nhân viên trực báo cáo';
-        const tim = dk => dongKip().find(r => !daKip.has(r) && dk(r.querySelector('select').value, oKip(r, 'ho va ten').value.trim()));
-        let r = tim((vt, ten) => vt === k.vt && gon(ten) === gon(k.ten)) || tim((vt, ten) => vt === k.vt && !ten);
-        if (!r && tim((vt, ten) => vt === k.vt && ten)) { loi.push('Mục 4 - ' + vaiTro + ': đã có người khác, không ghi đè bằng ' + k.ten); continue; }
-        if (!r) r = tim((vt, ten) => !ten);
+        const tim = dk => dongKip().find(r => !daKip.has(r) && dk(r.querySelector('select').value, tenKip(r)));
+        let r = tim((vt, ten) => vt === k.vt && gon(ten) === gon(k.ten)) || tim((vt, ten) => vt === k.vt && !ten) || tim((vt, ten) => !ten);
         if (!r) {
             const them = [...document.querySelectorAll('button')].find(b => gon(b.textContent) === 'them lien he');
             if (them && !them.disabled) { them.click(); await cho(250); r = tim((vt, ten) => !ten); }
         }
-        if (!r) { loi.push('Mục 4 - ' + vaiTro + ': ' + k.ten); continue; }
-        daKip.add(r);
+        if (!r) { loi.push('Mục 4 - ' + vaiTro + ': ' + k.ten + ' (hãy bấm ✕ bỏ dòng cũ rồi bấm lại dấu trang)'); continue; }
         const s = r.querySelector('select');
         if (s.value !== k.vt) { ghi(s, k.vt, 'Mục 4 - vai trò'); await cho(100); }
-        ghiChu(oKip(r, 'ho va ten'), k.ten, 'Mục 4 - ' + vaiTro);
-        ghiChu(oKip(r, 'chuc vu'), k.cv, 'Mục 4 - chức vụ ' + k.ten);
-        ghiChu(oKip(r, 'dien thoai'), k.sdt, 'Mục 4 - điện thoại ' + k.ten);
-        ghiChu(oKip(r, 'email'), k.email, 'Mục 4 - email ' + k.ten);
+        deKip(oKip(r, 'ho va ten'), k.ten, 'Mục 4 - ' + vaiTro);
+        deKip(oKip(r, 'chuc vu'), k.cv, 'Mục 4 - chức vụ ' + k.ten);
+        deKip(oKip(r, 'dien thoai'), k.sdt, 'Mục 4 - điện thoại ' + k.ten);
+        deKip(oKip(r, 'email'), k.email, 'Mục 4 - email ' + k.ten);
+        daKip.add(r);
+        await cho(100);
     }
-    alert('Đã điền ' + dem + ' ô (viền xanh), ca trực ' + d.ky + '.\n' + (loi.length ? '\nCẦN TỰ KIỂM TRA:\n- ' + loi.join('\n- ') + '\n' : '') + (d.thu || saiNgay ? '\nĐÂY LÀ ĐIỀN THỬ' + (saiNgay ? ' (sai ngày)' : ' (số mẫu)') + '. Xem xong nhấn F5 để bỏ. KHÔNG bấm Lưu, KHÔNG bấm Gửi.' : '\nChưa lưu gì cả. Hãy xem lại rồi tự bấm "Lưu kíp trực", "Lưu số liệu" và "Gửi báo cáo".'));
+    alert('Đã điền ' + dem + ' ô (viền xanh), ca trực ' + d.ky + '.\n' + (daXoa.length ? '\nMục 4 đã bỏ dòng cũ: ' + daXoa.join(', ') + '.\n' : '') + (loi.length ? '\nCẦN TỰ KIỂM TRA:\n- ' + loi.join('\n- ') + '\n' : '') + (d.thu || saiNgay ? '\nĐÂY LÀ ĐIỀN THỬ' + (saiNgay ? ' (sai ngày)' : ' (số mẫu)') + '. Xem xong nhấn F5 để bỏ. KHÔNG bấm Lưu, KHÔNG bấm Gửi.' : '\nChưa lưu gì cả. Hãy xem lại rồi tự bấm "Lưu kíp trực", "Lưu số liệu" và "Gửi báo cáo".'));
 }
 
 async function luuSua() {
